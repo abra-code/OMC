@@ -1,8 +1,8 @@
 # ActionUI JSON Guide
 
-ActionUI renders native views from JSON descriptions across **four platforms from one document**: SwiftUI on Apple, GTK 4 and libadwaita on Linux, Jetpack Compose on Android, and DOM/CSS in the browser. The JSON vocabulary is SwiftUI's — the same rules for stacking, alignment, spacing, and modifiers — and the Linux, Android and Web renderers reproduce that same schema. If you know SwiftUI, you know ActionUI JSON, on every platform.
+ActionUI renders native views from JSON descriptions across **five platforms from one document**: SwiftUI on Apple, GTK 4 and libadwaita on Linux, WinUI 3 on Windows, Jetpack Compose on Android, and DOM/CSS in the browser. The JSON vocabulary is SwiftUI's — the same rules for stacking, alignment, spacing, and modifiers — and the Linux, Windows, Android and Web renderers reproduce that same schema. If you know SwiftUI, you know ActionUI JSON, on every platform.
 
-Everything in this guide is **cross-platform unless a row or note marks it otherwise**. The [Cross-Platform and Platform-Specific Behavior](#cross-platform-and-platform-specific-behavior) section explains how the same document behaves across the four renderers and what to expect where they differ.
+Everything in this guide is **cross-platform unless a row or note marks it otherwise**. The [Cross-Platform and Platform-Specific Behavior](#cross-platform-and-platform-specific-behavior) section explains how the same document behaves across the five renderers and what to expect where they differ.
 
 ## Platforms
 
@@ -80,19 +80,19 @@ A window content JSON defines the root view. The root is typically a layout cont
 
 ## Cross-Platform and Platform-Specific Behavior
 
-One JSON document is meant to render on all four renderers. In practice that breaks down into three categories:
+One JSON document is meant to render on all five renderers. In practice that breaks down into three categories:
 
-**Cross-platform (the default).** The structure, element types, properties, universal modifiers, actions, and runtime get/set behavior described in this guide work the same on Apple, Linux, Android, and Web. You author once and the same document drives all four. The great majority of elements and modifiers fall here.
+**Cross-platform (the default).** The structure, element types, properties, universal modifiers, actions, and runtime get/set behavior described in this guide work the same on Apple, Linux, Windows, Android, and Web. You author once and the same document drives all five. The great majority of elements and modifiers fall here.
 
 **Same intent, native appearance.** An element that is cross-platform still adopts each platform's look and conventions rather than emulating one everywhere. A `Toggle` is an AppKit/UIKit switch on Apple, a Material switch on Android, and a styled checkbox/switch on Web; a window-level toast is a styled overlay on Apple and a Material snackbar on Android; semantic system colors resolve to each platform's adaptive theme. The JSON does not change — the rendering honors the host.
 
 **Platform-specific (marked explicitly).** A few elements or property values only exist where the underlying framework provides them. These are called out with a platform marker in the tables below (for example **macOS** on `HSplitView`). On a platform that lacks a given element, ActionUI **degrades gracefully**: the element is skipped and a validation warning is emitted rather than crashing, so a document that leans on a macOS-only element still loads elsewhere with that piece absent.
 
-**Marker legend used below:** an unmarked row is cross-platform. **macOS** / **iOS** / **Apple** / **Linux** / **Android** / **Web** in a Description cell means the element or behavior is limited to, or only meaningful on, those platforms.
+**Marker legend used below:** an unmarked row is cross-platform. **macOS** / **iOS** / **Apple** / **Linux** / **Windows** / **Android** / **Web** in a Description cell means the element or behavior is limited to, or only meaningful on, those platforms.
 
 ### Per-Platform Property Overrides
 
-When you want the *same* element to carry a different value on one platform, suffix the property key with `:<platform>`. At load time each renderer keeps the variant matching the platform it runs on and drops the rest, so one document holds per-platform values with no host code. This is resolved uniformly on Apple, Linux, Android, and Web.
+When you want the *same* element to carry a different value on one platform, suffix the property key with `:<platform>`. At load time each renderer keeps the variant matching the platform it runs on and drops the rest, so one document holds per-platform values with no host code. This is resolved uniformly on Apple, Linux, Windows, Android, and Web.
 
 ```json
 {
@@ -110,7 +110,7 @@ Here `font` is `"headline"` on Android and `"title"` everywhere else, and the `p
 
 Resolution rules:
 
-- **Recognized tokens:** `ios`, `macos`, `tvos`, `watchos`, `visionos`, `apple` (matches any Apple platform), `android`, `web`, and `linux`. (`androidtv`, `wear`, and `desktop` are reserved for future use and match nothing today.)
+- **Recognized tokens:** `ios`, `macos`, `tvos`, `watchos`, `visionos`, `apple` (matches any Apple platform), `android`, `web`, `linux`, and `windows`. (`androidtv`, `wear`, and `desktop` are reserved for future use and match nothing today.)
 - **Specificity:** a specific token beats `apple`, which beats the unsuffixed key. So with `title`, `title:apple`, and `title:macos` all present, macOS uses `title:macos`, other Apple platforms use `title:apple`, and non-Apple platforms use `title`.
 - **Fallback:** the unsuffixed key is used when no suffixed variant matches the current platform.
 - **Inactive platform:** a key aimed at a recognized but non-active platform (e.g. `font:ios` seen on Android) is dropped silently.
@@ -154,6 +154,12 @@ Layout follows SwiftUI stacking rules:
 | `GroupBox` | Bordered group with optional title |
 | `Section` | Labeled section within Form or List |
 
+### Templates
+
+A container can show one row per item of data instead of fixed children: give it a `"template"` element in place of `"children"`, and an `id`. The program sets the rows at run time (`setElementRows`), and the container shows the template once per row, with `$1`, `$2`, ... in its string properties replaced by the row's columns (`$0` is all columns). HStack, VStack, ZStack, Group, LazyVStack, LazyHStack, LazyVGrid, LazyHGrid, List, Section and DisclosureGroup accept a template; their schemas give the details.
+
+Build the template itself from HStack, VStack, ZStack and Group, with controls and display elements inside them. Other containers inside a template, and a container with its own `"template"` inside another template, are not supported.
+
 ## Input Controls
 
 | Element | Description | Value type |
@@ -178,7 +184,7 @@ Layout follows SwiftUI stacking rules:
 | `AsyncImage` | Image loaded from URL |
 | `ProgressView` | Determinate or indeterminate progress |
 | `Gauge` | Value indicator |
-| `Chart` | Bar, line, point, area, rule, rectangle and sector charts (Swift Charts) - **Apple**; Android and Web show a placeholder; see [Charts](#charts) |
+| `Chart` | Bar, line, point, area, rule, rectangle and sector charts (Swift Charts on Apple, ActionUI's own drawing on Linux, Windows and Android) - **Apple**, **Linux**, **Windows**, **Android**; Web shows a placeholder; see [Charts](#charts) |
 | `Table` | Multi-column data table — **macOS, iPadOS, Web** (Web shows a stacked-card layout on narrow screens) |
 | `List` | Scrollable list of items |
 | `Divider` | Visual separator |
@@ -240,7 +246,7 @@ Annotate a few marks (a goal line, the selection, the largest values), not every
 
 **Checks.** The verifier checks the description's structure: mark types, the keys of each initializer, value types and enum values. ActionUI warns about the rest when it draws the chart: a `"$name"` that names no column, a row whose cell does not parse under its column's type (the row is skipped). Settings Swift Charts cannot draw, such as a log scale that reaches 0 or a stride that would draw thousands of axis marks, are refused or fall back to the automatic form, with a warning.
 
-**Platforms.** Apple only, on every platform ActionUI supports. Android and Web draw a "Chart Unavailable" placeholder in its place, sized by its frame, and log one warning; the value, the rows calls and setting `chart` still work there, so the same host code runs unchanged.
+**Platforms.** Apple (Swift Charts), Linux, Windows and Android (ActionUI's own drawing, comparable to Swift Charts rather than identical; the differences are listed in [Schemas/Chart.md](Schemas/Chart.md)). Web draws a "Chart Unavailable" placeholder in its place, sized by its frame, and logs one warning; the value, the rows calls and setting `chart` still work there, so the same host code runs unchanged.
 
 The complete vocabulary is in [Schemas/Chart.md](Schemas/Chart.md); a template is in [Elements/Chart.json](Elements/Chart.json).
 
@@ -295,7 +301,7 @@ A **view** document has an object root (above). A **menu-bar** document
 adding menus, inserting/replacing items in the standard menus, or removing them.
 See [ActionUI-MenuBar-JSON-Guide.md](ActionUI-MenuBar-JSON-Guide.md).
 
-The application menu bar is a **macOS** concept. The same document is reinterpreted as a top app bar on Android and Web; watchOS/tvOS have no menu bar and ignore it.
+The application menu bar is a **macOS** concept. The same document is reinterpreted as each window's primary menu on Linux, a menu bar across the top of each window on Windows, and a top app bar on Android and Web; watchOS/tvOS have no menu bar and ignore it.
 
 ## Examples
 
@@ -304,4 +310,4 @@ https://github.com/abra-code/ActionUI/tree/main/ActionUISwiftTestApp/Resources/
 
 ## License
 
-ActionUI is licensed under the [PolyForm Small Business License 1.0.0](https://polyformproject.org/licenses/small-business/1.0.0) — free for personal projects, open source, education, internal tools, and qualifying small businesses (fewer than 100 people and under ~$1.3M adjusted revenue). Larger commercial use requires a paid license.
+ActionUI is licensed under the [PolyForm Small Business License 1.0.0](https://polyformproject.org/licenses/small-business/1.0.0). It is free for individuals' personal projects, and for any use by or for an organization with fewer than 100 people and under about $1.3M in revenue in the prior year (with the organizations that control it or that it controls). Any other organization needs a license for any use, including internal tools and open-source projects it runs; see the README.
