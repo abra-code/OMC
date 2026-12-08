@@ -219,6 +219,8 @@ JSON schema and usage documentation for `View`.
 //    - "separator", "placeholder", "link", "selection", "tint", "windowBackground"
 //  Supported named colors:
 //    - "red", "blue", "green", "yellow", "orange", "purple", "pink", "mint", "teal", "cyan", "indigo", "brown", "gray", "black", "white", "clear", "accentcolor"
+//    - On Android and Windows the hues (red to gray) take SwiftUI's own values, in light and dark mode,
+//      not the web colors of the same names.
 //  You can also use hex color strings (e.g., "#FF0000", "#FF000080")
 // 
 //  Supported modifiers for keyboardShortcut:

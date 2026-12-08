@@ -266,7 +266,7 @@
     "scale": {
       "types": ["object"],
       "properties": {
-        "domain": { "types": ["array", "object"], "description": "Two numbers or two dates (a range), a list of strings, or {\"automatic\": {\"includesZero\", \"reversed\"}}" },
+        "domain": { "types": ["array", "object"], "description": "Two numbers or two dates (a range), a list of one or more strings, or {\"automatic\": {\"includesZero\", \"reversed\"}}" },
         "range": { "types": ["object", "array"], "description": "{\"startPadding\", \"endPadding\"}, {\"padding\"} or two numbers (points)" },
         "type": { "oneOf": [
           { "types": ["string"], "enum": ["linear", "log", "date", "category", "squareRoot", "symmetricLog"] },
@@ -378,7 +378,7 @@
         }
       }
     },
-    "styleDomain": { "types": ["array", "object"], "description": "Two numbers or two dates (a range), a list of strings, or {\"automatic\": {\"includesZero\", \"reversed\"}}, typed by the {\"by\"} values the scale styles" }
+    "styleDomain": { "types": ["array", "object"], "description": "Two numbers or two dates (a range), a list of one or more strings, or {\"automatic\": {\"includesZero\", \"reversed\"}}, typed by the {\"by\"} values the scale styles" }
   },
   "ownProperties": {
     "chart": {
