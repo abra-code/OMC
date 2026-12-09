@@ -2,9 +2,9 @@
 # update_appletbuilder.sh - Sync bundled resources in AppletBuilder.app
 #
 # Updates:
-#   0a. ActionUI checkout next to OMC (../ActionUI) - when missing, offers to clone the latest
-#      tagged release from GitHub; a checkout this script cloned is moved to a newer tag when one
-#      exists; any other checkout is used as is
+#   0a. ActionUI git submodule (ActionUI/ in this repo), pinned to the ActionUI release OMC 5.x
+#      shipped with - checked out when missing; a checkout off the pin or with local changes is
+#      used as is, with a warning
 #   0. OMCApplet — builds universal (arm64 + x86_64) Release binary and Abracode.framework
 #   0b. Embedded Python - when Contents/Library/Python is missing (a fresh clone), offers to build
 #      the OMCPythonApplet target and copy its Python in; an existing Python is left as is
@@ -40,11 +40,12 @@ bundled in Distribution/AppletBuilder.app, and codesigns the app (ad-hoc).
 
 OMC_ROOT defaults to the folder that holds this script.
 
-ActionUI is built from the checkout next to OMC (../ActionUI). When there is
-none, the script offers to clone the latest tagged release from
-github.com/abra-code/ActionUI there, and on later runs moves that clone to a
-newer release when one exists. A checkout on a branch, or with local changes,
-is used as is.
+ActionUI is built from the git submodule in this repo's ActionUI folder, pinned to
+the ActionUI release this branch of OMC shipped with. The script checks it
+out when it is missing (a clone made without --recurse-submodules), and warns
+when the checkout is not at the pinned commit or has local changes. To move
+the pin, check out another commit in the ActionUI folder, then
+"git add ActionUI" and commit.
 
 Options:
   --update-python   Rebuild the embedded Python (Contents/Library/Python) from
@@ -79,10 +80,12 @@ DEST_PACKAGES="$APPLET_BUILDER/Contents/Library/Packages"
 DEST_HELPERS="$APPLET_BUILDER/Contents/Helpers"
 ACTIONUI_BUILD="$OMC_ROOT/.build/ActionUI"
 
-# Checkout next to OMC: Abracode.xcodeproj refers to it by this relative path, so it cannot live
-# anywhere else. Section 0a clones it when missing.
-ACTIONUI_ROOT="$OMC_ROOT/../ActionUI"
-ACTIONUI_URL="https://github.com/abra-code/ActionUI.git"
+# The pinned ActionUI submodule: Abracode.xcodeproj refers to it by this relative path, so it cannot
+# live anywhere else. The folder must stay named ActionUI: SwiftPM names a local package after its
+# folder, and only a package named ActionUI replaces the project's GitHub ActionUI reference.
+# Section 0a checks it out when missing.
+ACTIONUI_SUBMODULE="ActionUI"
+ACTIONUI_ROOT="$OMC_ROOT/$ACTIONUI_SUBMODULE"
 
 ACTIONUI_DOCS="$ACTIONUI_ROOT/Documentation"
 # The add-on-aware preview tool is its own aggregator package (links core + add-ons). Building it
@@ -205,158 +208,76 @@ install_mistune() {
     return 0
 }
 
-# Helper: print the newest version tag of ActionUI on GitHub. Tags are "0.9.5" or, for older
-# releases, "v0.9.1"; the "v" is ignored when comparing. Returns non-zero, with git's output on
-# stderr, when the tags cannot be read.
-latest_actionui_tag() {
-    local refs
-    refs=$(/usr/bin/git ls-remote --tags --refs "$ACTIONUI_URL" 2>&1)
-    local ls_rc=$?
-    if [ "$ls_rc" -ne 0 ]; then
-        printf '%s\n' "$refs" | /usr/bin/sed 's/^/    /' >&2
-        return 1
-    fi
-    local tag="$(printf '%s\n' "$refs" \
-        | /usr/bin/sed -E -n 's|^[0-9a-f]+[[:space:]]+refs/tags/(v?)([0-9]+(\.[0-9]+)*)$|\2 \1\2|p' \
-        | /usr/bin/sort -V -k1,1 | /usr/bin/tail -n 1 | /usr/bin/cut -d ' ' -f 2)"
-    if [ -z "$tag" ]; then
-        echo "    No version tags found at: $ACTIONUI_URL" >&2
-        return 1
-    fi
-    printf '%s\n' "$tag"
-}
-
-# Helper: returns 0 when version tag $2 is newer than version tag $1 (a leading "v" is ignored).
-actionui_tag_is_newer() {
-    local current="${1#v}"
-    local candidate="${2#v}"
-    if [ "$current" = "$candidate" ]; then
-        return 1
-    fi
-    local newest="$(printf '%s\n%s\n' "$current" "$candidate" | /usr/bin/sort -V | /usr/bin/tail -n 1)"
-    [ "$newest" = "$candidate" ]
-}
-
 updated=0
 
 echo "Updating AppletBuilder resources..."
 echo ""
 
 # ════════════════════════════════════════════════════════════
-# 0a. ActionUI checkout next to OMC
+# 0a. ActionUI submodule
 # ════════════════════════════════════════════════════════════
-# Abracode.xcodeproj (step 0) and the ActionUI tools (step 1) both build from ../ActionUI. When it
-# is missing, offer to clone the latest tagged release there; it is a permanent folder outside
-# this repository, so only after a prompt. A checkout this script cloned is recognized by being
-# clean, detached exactly at a version tag, with GitHub's ActionUI as origin; it is moved to a
-# newer tag when one exists. Any other checkout (on a branch, with local changes, or from another
-# remote) is someone's working copy and is used as is, without asking GitHub anything.
+# This maintenance branch builds against a pinned ActionUI: the git submodule in the ActionUI folder,
+# at the commit this branch records for it (the ActionUI release OMC 5.x shipped with).
+# Abracode.xcodeproj (step 0) and the ActionUI tools (step 1) both build from it. A clone made
+# without --recurse-submodules has an empty folder there; it is checked out here. A checkout moved
+# off the pinned commit, or with local changes, is used as is with a warning, so an ActionUI fix can
+# be tried for a 5.x bug fix; "git submodule update ActionUI" returns it to the pin.
 
-echo "── Checking the ActionUI checkout ──"
+echo "── Checking the ActionUI submodule ──"
 
-if [ ! -e "$ACTIONUI_ROOT" ]; then
-    echo -e "  ${YELLOW}ActionUI not found at: $ACTIONUI_ROOT${NC}"
-    echo "  OMC builds against an ActionUI checkout next to it and cannot be built without one."
-    latest_tag=$(latest_actionui_tag)
-    tag_rc=$?
-    if [ "$tag_rc" -ne 0 ]; then
-        echo -e "  ${RED}Could not read ActionUI's release tags from: $ACTIONUI_URL${NC}"
-        echo "  Check the network, or clone ActionUI yourself into: $ACTIONUI_ROOT"
-        exit 1
-    fi
-    read -p "  Clone ActionUI $latest_tag from GitHub into $ACTIONUI_ROOT? [y/N] " answer
-    if [ "$answer" != "y" ] && [ "$answer" != "Y" ]; then
-        echo -e "  ${YELLOW}Not cloned. Run this script again and answer y, or clone ActionUI yourself into:${NC}"
-        echo "  $ACTIONUI_ROOT"
-        exit 1
-    fi
-    # Clone, then check out the tag: "clone --branch <annotated tag>" warns "is not a commit!".
-    # Until the checkout is done, the clone sits on a branch with no files, and at ../ActionUI the
-    # next run would take it for a working copy. So it is made in a staging folder and moved into
-    # place only when complete; a failed or interrupted run leaves nothing at ../ActionUI, and the
-    # staging folder (this script's own name) is removed before the next attempt.
-    clone_staging="$ACTIONUI_ROOT.partial-clone"
-    /bin/rm -rf "$clone_staging"
-    /usr/bin/git clone --quiet --no-checkout "$ACTIONUI_URL" "$clone_staging"
-    clone_rc=$?
-    if [ "$clone_rc" -ne 0 ]; then
-        /bin/rm -rf "$clone_staging"
-        echo -e "  ${RED}Cloning ActionUI failed (status $clone_rc)${NC}"
-        exit 1
-    fi
-    /usr/bin/git -C "$clone_staging" -c advice.detachedHead=false checkout --quiet "$latest_tag"
-    checkout_rc=$?
-    if [ "$checkout_rc" -ne 0 ]; then
-        /bin/rm -rf "$clone_staging"
-        echo -e "  ${RED}Checking out ActionUI $latest_tag failed (status $checkout_rc)${NC}"
-        exit 1
-    fi
-    /bin/mv "$clone_staging" "$ACTIONUI_ROOT"
-    mv_rc=$?
-    if [ "$mv_rc" -ne 0 ]; then
-        echo -e "  ${RED}Failed to move the ActionUI clone into place: $ACTIONUI_ROOT${NC}"
-        echo "  The complete clone is at: $clone_staging"
-        exit 1
-    fi
-    echo -e "  ${GREEN}Cloned ActionUI $latest_tag${NC}"
-elif [ -e "$ACTIONUI_ROOT/.git" ]; then
-    current_tag=$(/usr/bin/git -C "$ACTIONUI_ROOT" describe --tags --exact-match HEAD 2>/dev/null)
-    describe_rc=$?
-    /usr/bin/git -C "$ACTIONUI_ROOT" symbolic-ref -q HEAD > /dev/null 2>&1
-    symbolic_rc=$?
-    origin_url=$(/usr/bin/git -C "$ACTIONUI_ROOT" remote get-url origin 2>/dev/null)
-    # A clone of a tag: HEAD exactly at a version tag and detached (symbolic-ref fails then),
-    # with GitHub's ActionUI as origin.
-    tag_clone=0
-    if [ "$describe_rc" -eq 0 ] && [ "$symbolic_rc" -ne 0 ]; then
-        if [ "$origin_url" = "$ACTIONUI_URL" ] || [ "$origin_url" = "${ACTIONUI_URL%.git}" ]; then
-            tag_clone=1
-        fi
-    fi
-    if [ "$tag_clone" -eq 1 ]; then
-        local_changes=$(/usr/bin/git -C "$ACTIONUI_ROOT" status --porcelain 2>&1)
-        status_rc=$?
-        if [ "$status_rc" -ne 0 ] || [ -n "$local_changes" ]; then
-            echo -e "  ${YELLOW}ActionUI $current_tag has local changes, so it is not updated: $ACTIONUI_ROOT${NC}"
-            tag_clone=0
-        fi
-    else
-        echo -e "  ${GREEN}Using the ActionUI working copy at: $ACTIONUI_ROOT${NC}"
-    fi
-    if [ "$tag_clone" -eq 1 ]; then
-        latest_tag=$(latest_actionui_tag)
-        tag_rc=$?
-        if [ "$tag_rc" -ne 0 ]; then
-            echo -e "  ${YELLOW}Could not check GitHub for a newer ActionUI; using $current_tag${NC}"
-        else
-            actionui_tag_is_newer "$current_tag" "$latest_tag"
-            newer_rc=$?
-            if [ "$newer_rc" -ne 0 ]; then
-                echo -e "  ${GREEN}ActionUI $current_tag is the latest release${NC}"
-            else
-                echo "  Updating ActionUI from $current_tag to $latest_tag..."
-                /usr/bin/git -C "$ACTIONUI_ROOT" fetch --quiet --tags origin
-                fetch_rc=$?
-                if [ "$fetch_rc" -ne 0 ]; then
-                    echo -e "  ${RED}Fetching ActionUI's tags failed (status $fetch_rc)${NC}"
-                    exit 1
-                fi
-                /usr/bin/git -C "$ACTIONUI_ROOT" -c advice.detachedHead=false checkout --quiet "$latest_tag"
-                checkout_rc=$?
-                if [ "$checkout_rc" -ne 0 ]; then
-                    echo -e "  ${RED}Checking out ActionUI $latest_tag failed (status $checkout_rc): $ACTIONUI_ROOT${NC}"
-                    exit 1
-                fi
-                echo -e "  ${GREEN}Updated ActionUI to $latest_tag${NC}"
-            fi
-        fi
-    fi
-elif [ -d "$ACTIONUI_ROOT" ]; then
-    echo -e "  ${GREEN}Using the ActionUI folder at: $ACTIONUI_ROOT${NC}"
-else
-    echo -e "  ${RED}Not a folder: $ACTIONUI_ROOT${NC}"
-    echo "  OMC builds against an ActionUI checkout at that path. Move the item away and run again."
+# The pinned commit is the submodule entry in the index, so a pin change that is staged but not yet
+# committed counts. Mode 160000 marks a submodule entry.
+pin_entry=$(/usr/bin/git -C "$OMC_ROOT" ls-files --stage -- "$ACTIONUI_SUBMODULE" 2>&1)
+pin_rc=$?
+pin_mode=$(printf '%s\n' "$pin_entry" | /usr/bin/awk 'NR == 1 { print $1 }')
+pinned_commit=$(printf '%s\n' "$pin_entry" | /usr/bin/awk 'NR == 1 { print $2 }')
+if [ "$pin_rc" -ne 0 ] || [ "$pin_mode" != "160000" ] || [ -z "$pinned_commit" ]; then
+    echo -e "  ${RED}$ACTIONUI_SUBMODULE is not recorded as a submodule in: $OMC_ROOT${NC}"
+    printf '%s\n' "$pin_entry" | /usr/bin/sed 's/^/    /'
     exit 1
+fi
+
+if [ ! -e "$ACTIONUI_ROOT/.git" ]; then
+    echo "  The ActionUI submodule is not checked out; checking it out..."
+    /usr/bin/git -C "$OMC_ROOT" submodule update --init -- "$ACTIONUI_SUBMODULE"
+    init_rc=$?
+    if [ "$init_rc" -ne 0 ]; then
+        echo -e "  ${RED}Checking out the ActionUI submodule failed (status $init_rc): $ACTIONUI_ROOT${NC}"
+        echo "  OMC must be a git clone (not a downloaded archive), and GitHub must be reachable."
+        echo "  Then run in $OMC_ROOT: git submodule update --init $ACTIONUI_SUBMODULE"
+        exit 1
+    fi
+fi
+
+actual_commit=$(/usr/bin/git -C "$ACTIONUI_ROOT" rev-parse HEAD 2>&1)
+head_rc=$?
+if [ "$head_rc" -ne 0 ]; then
+    echo -e "  ${RED}Cannot read the commit of the ActionUI checkout: $ACTIONUI_ROOT${NC}"
+    printf '%s\n' "$actual_commit" | /usr/bin/sed 's/^/    /'
+    exit 1
+fi
+
+# Name the pin by its release tag when the checkout knows one, else by its short hash.
+pinned_name=$(/usr/bin/git -C "$ACTIONUI_ROOT" describe --tags --exact-match "$pinned_commit" 2>/dev/null)
+if [ -z "$pinned_name" ]; then
+    pinned_name="${pinned_commit:0:12}"
+fi
+
+if [ "$actual_commit" != "$pinned_commit" ]; then
+    echo -e "  ${YELLOW}ActionUI is at ${actual_commit:0:12}, not at the pinned $pinned_name (${pinned_commit:0:12}); building with it as is${NC}"
+    echo "  To return to the pin, run in $OMC_ROOT: git submodule update $ACTIONUI_SUBMODULE"
+else
+    echo -e "  ${GREEN}ActionUI $pinned_name (pinned)${NC}"
+fi
+
+actionui_changes=$(/usr/bin/git -C "$ACTIONUI_ROOT" status --porcelain --untracked-files=no 2>&1)
+changes_rc=$?
+if [ "$changes_rc" -ne 0 ]; then
+    echo -e "  ${YELLOW}Could not check the ActionUI checkout for local changes: $ACTIONUI_ROOT${NC}"
+    printf '%s\n' "$actionui_changes" | /usr/bin/sed 's/^/    /'
+elif [ -n "$actionui_changes" ]; then
+    echo -e "  ${YELLOW}The ActionUI checkout has local changes; building with them:${NC}"
+    printf '%s\n' "$actionui_changes" | /usr/bin/sed 's/^/    /'
 fi
 
 echo ""

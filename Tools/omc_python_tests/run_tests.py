@@ -17,7 +17,7 @@ matters here is a call that silently does nothing.
 It pins the EXACT test count for the same reason run_tests.py does next door: a
 green report with fewer checks than expected is the bug worth catching.
 
-Requires the sibling ActionUI checkout for actionui_remote_testing.py, and exits 2
+Requires the ActionUI submodule (the ActionUI folder) for actionui_remote_testing.py, and exits 2
 rather than 0 when it is absent: a green run that executed nothing is the failure
 this script exists to prevent.
 
@@ -36,7 +36,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REPO_ROOT = os.path.dirname(os.path.dirname(HERE))
 PACKAGES = os.path.join(REPO_ROOT, "Distribution", "AppletBuilder.app",
                         "Contents", "Library", "Packages")
-ACTIONUI_TESTING = os.path.join(REPO_ROOT, "..", "ActionUI", "ActionUIRemote", "Python",
+ACTIONUI_TESTING = os.path.join(REPO_ROOT, "ActionUI", "ActionUIRemote", "Python",
                                 "actionui_remote_testing.py")
 
 
@@ -51,7 +51,7 @@ def main() -> int:
     if not os.path.exists(ACTIONUI_TESTING):
         print("ERROR: %s not found." % ACTIONUI_TESTING)
         print("       These tests drive the module against ActionUI's fake host, which lives in")
-        print("       the sibling ActionUI checkout. Clone it beside this repo to run them.")
+        print("       the ActionUI submodule. Run: git submodule update --init ActionUI")
         # Deliberately NOT a zero exit. A machine without the checkout would otherwise report a
         # green run having executed nothing, which is the same silent no-run the count pin below
         # exists to catch - and the more likely one, since it needs no code change to happen.

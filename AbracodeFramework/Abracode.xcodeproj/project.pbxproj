@@ -1358,13 +1358,13 @@
 			);
 			mainGroup = 0867D691FE84028FC02AAC07 /* Abracode */;
 			packageReferences = (
-				1D91BD0B2F98A13A00F59950 /* XCLocalSwiftPackageReference "../../ActionUI" */,
-				1D39A8912FF1E47900909493 /* XCLocalSwiftPackageReference "../../ActionUI/Add-ons/ActionUIQuickLook" */,
-				1D011A3E2FFC516C009FD073 /* XCLocalSwiftPackageReference "../../ActionUI/Add-ons/ActionUICachedImage" */,
-				1D011A422FFC5199009FD073 /* XCLocalSwiftPackageReference "../../ActionUI/Add-ons/ActionUIRichText" */,
-				1D011A452FFC5209009FD073 /* XCLocalSwiftPackageReference "../../ActionUI/Add-ons/ActionUIDiff" */,
-				1D011A4A2FFC52A5009FD073 /* XCLocalSwiftPackageReference "../../ActionUI/Add-ons/ActionUIChat" */,
-				1D011A502FFC5300009FD073 /* XCLocalSwiftPackageReference "../../ActionUI/Add-ons/ActionUIHostSurface" */,
+				1D91BD0B2F98A13A00F59950 /* XCLocalSwiftPackageReference "../ActionUI" */,
+				1D39A8912FF1E47900909493 /* XCLocalSwiftPackageReference "../ActionUI/Add-ons/ActionUIQuickLook" */,
+				1D011A3E2FFC516C009FD073 /* XCLocalSwiftPackageReference "../ActionUI/Add-ons/ActionUICachedImage" */,
+				1D011A422FFC5199009FD073 /* XCLocalSwiftPackageReference "../ActionUI/Add-ons/ActionUIRichText" */,
+				1D011A452FFC5209009FD073 /* XCLocalSwiftPackageReference "../ActionUI/Add-ons/ActionUIDiff" */,
+				1D011A4A2FFC52A5009FD073 /* XCLocalSwiftPackageReference "../ActionUI/Add-ons/ActionUIChat" */,
+				1D011A502FFC5300009FD073 /* XCLocalSwiftPackageReference "../ActionUI/Add-ons/ActionUIHostSurface" */,
 			);
 			productRefGroup = 034768DFFF38A50411DB9C8B /* Products */;
 			projectDirPath = "";
@@ -1803,33 +1803,33 @@
 /* End XCConfigurationList section */
 
 /* Begin XCLocalSwiftPackageReference section */
-		1D011A3E2FFC516C009FD073 /* XCLocalSwiftPackageReference "../../ActionUI/Add-ons/ActionUICachedImage" */ = {
+		1D011A3E2FFC516C009FD073 /* XCLocalSwiftPackageReference "../ActionUI/Add-ons/ActionUICachedImage" */ = {
 			isa = XCLocalSwiftPackageReference;
-			relativePath = "../../ActionUI/Add-ons/ActionUICachedImage";
+			relativePath = "../ActionUI/Add-ons/ActionUICachedImage";
 		};
-		1D011A422FFC5199009FD073 /* XCLocalSwiftPackageReference "../../ActionUI/Add-ons/ActionUIRichText" */ = {
+		1D011A422FFC5199009FD073 /* XCLocalSwiftPackageReference "../ActionUI/Add-ons/ActionUIRichText" */ = {
 			isa = XCLocalSwiftPackageReference;
-			relativePath = "../../ActionUI/Add-ons/ActionUIRichText";
+			relativePath = "../ActionUI/Add-ons/ActionUIRichText";
 		};
-		1D011A452FFC5209009FD073 /* XCLocalSwiftPackageReference "../../ActionUI/Add-ons/ActionUIDiff" */ = {
+		1D011A452FFC5209009FD073 /* XCLocalSwiftPackageReference "../ActionUI/Add-ons/ActionUIDiff" */ = {
 			isa = XCLocalSwiftPackageReference;
-			relativePath = "../../ActionUI/Add-ons/ActionUIDiff";
+			relativePath = "../ActionUI/Add-ons/ActionUIDiff";
 		};
-		1D011A4A2FFC52A5009FD073 /* XCLocalSwiftPackageReference "../../ActionUI/Add-ons/ActionUIChat" */ = {
+		1D011A4A2FFC52A5009FD073 /* XCLocalSwiftPackageReference "../ActionUI/Add-ons/ActionUIChat" */ = {
 			isa = XCLocalSwiftPackageReference;
-			relativePath = "../../ActionUI/Add-ons/ActionUIChat";
+			relativePath = "../ActionUI/Add-ons/ActionUIChat";
 		};
-		1D011A502FFC5300009FD073 /* XCLocalSwiftPackageReference "../../ActionUI/Add-ons/ActionUIHostSurface" */ = {
+		1D011A502FFC5300009FD073 /* XCLocalSwiftPackageReference "../ActionUI/Add-ons/ActionUIHostSurface" */ = {
 			isa = XCLocalSwiftPackageReference;
-			relativePath = "../../ActionUI/Add-ons/ActionUIHostSurface";
+			relativePath = "../ActionUI/Add-ons/ActionUIHostSurface";
 		};
-		1D39A8912FF1E47900909493 /* XCLocalSwiftPackageReference "../../ActionUI/Add-ons/ActionUIQuickLook" */ = {
+		1D39A8912FF1E47900909493 /* XCLocalSwiftPackageReference "../ActionUI/Add-ons/ActionUIQuickLook" */ = {
 			isa = XCLocalSwiftPackageReference;
-			relativePath = "../../ActionUI/Add-ons/ActionUIQuickLook";
+			relativePath = "../ActionUI/Add-ons/ActionUIQuickLook";
 		};
-		1D91BD0B2F98A13A00F59950 /* XCLocalSwiftPackageReference "../../ActionUI" */ = {
+		1D91BD0B2F98A13A00F59950 /* XCLocalSwiftPackageReference "../ActionUI" */ = {
 			isa = XCLocalSwiftPackageReference;
-			relativePath = ../../ActionUI;
+			relativePath = ../ActionUI;
 		};
 /* End XCLocalSwiftPackageReference section */
 
@@ -1838,8 +1838,8 @@
 			isa = XCRemoteSwiftPackageReference;
 			repositoryURL = "https://github.com/abra-code/ActionUI";
 			requirement = {
-				branch = main;
-				kind = branch;
+				kind = exactVersion;
+				version = 0.11.0;
 			};
 		};
 /* End XCRemoteSwiftPackageReference section */

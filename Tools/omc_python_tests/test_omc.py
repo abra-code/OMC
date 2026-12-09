@@ -30,7 +30,7 @@ sys.dont_write_bytecode = True
 _REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 _PACKAGES = os.path.join(_REPO_ROOT, "Distribution", "AppletBuilder.app",
                          "Contents", "Library", "Packages")
-_ACTIONUI_TESTING = os.path.join(_REPO_ROOT, "..", "ActionUI", "ActionUIRemote", "Python")
+_ACTIONUI_TESTING = os.path.join(_REPO_ROOT, "ActionUI", "ActionUIRemote", "Python")
 
 # Order matters and is easy to get backwards: insert(0, ...) puts the LAST one first, so
 # _PACKAGES goes second and wins. The point of this suite is the SHIPPED modules; the ActionUI
@@ -166,12 +166,12 @@ class ShippedModuleTests(OMCTestBase):
     def test_the_vendored_client_matches_actionui(self):
         """A stale vendored copy is invisible until a handler hits a missing method at run time.
 
-        actionui_remote.py is copied from the ActionUI checkout by update_appletbuilder.sh and is
+        actionui_remote.py is copied from the ActionUI submodule by update_appletbuilder.sh and is
         never edited here, so any difference means the copy is behind and needs a re-vendor.
         """
         source = os.path.join(_ACTIONUI_TESTING, "actionui_remote.py")
         if not os.path.exists(source):
-            self.skipTest("ActionUI checkout not present")
+            self.skipTest("ActionUI submodule not checked out")
         with open(source, "rb") as handle:
             upstream = handle.read()
         with open(os.path.join(_PACKAGES, "actionui_remote.py"), "rb") as handle:
