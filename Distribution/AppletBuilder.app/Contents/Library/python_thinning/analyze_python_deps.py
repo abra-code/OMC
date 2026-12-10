@@ -158,13 +158,16 @@ EXAMPLES
 
 import argparse
 import ast
+import atexit
 import datetime
 import json
 import os
 import re
 import shlex
+import shutil
 import subprocess
 import sys
+import tempfile
 import time
 
 
@@ -191,7 +194,15 @@ class Isolation:
         self.packages = packages
         self.scripts = scripts
         self.sandbox_profile = sandbox_profile
-        self.scratch = scratch or os.path.join(os.environ.get("TMPDIR", "/tmp"), "pytrace")
+        # The default is a fresh private folder, removed at exit, never a fixed name
+        # such as /tmp/pytrace: probe scripts are written there under fixed names and
+        # run with it as their working folder, so in a folder another user created
+        # first, a planted json.py would run as the caller and a planted link would
+        # redirect a write. An explicit --scratch is used as given.
+        if not scratch:
+            scratch = tempfile.mkdtemp(prefix="pytrace-")
+            atexit.register(shutil.rmtree, scratch, ignore_errors=True)
+        self.scratch = scratch
 
     def env(self):
         """A scrubbed environment. The inherited one is not safe to trace under: a
@@ -2067,7 +2078,8 @@ def main(argv):
                    help="root dir the distribution lives under; traces are scrubbed so no Python outside it is importable")
     p.add_argument("--scratch", default=None,
                    help="writable dir for traced processes (HOME/TMPDIR/cwd); must be inside "
-                        "whatever the sandbox profile permits")
+                        "whatever the sandbox profile permits. Default: a new private "
+                        "folder under TMPDIR, removed at exit")
     p.add_argument("--check-isolation", action="store_true",
                    help="fail if any sys.path entry resolves outside --root")
     p.add_argument("--keep-file", action="append", default=[],

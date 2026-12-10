@@ -106,7 +106,29 @@ PYBIN="$PYDIR/bin/python3"
 # being measured, thinned and (with remove.bytecode) stripped of exactly that. A
 # caller that already set a prefix keeps it; a developer running this by hand gets
 # one rather than a dirtied distribution.
-export PYTHONPYCACHEPREFIX="${PYTHONPYCACHEPREFIX:-${TMPDIR:-/tmp}/thin_with_plan_pyc}"
+#
+# That folder is a fresh private one, removed at exit, never a fixed name: on
+# Linux TMPDIR is usually unset, and CPython loads a hash-based .pyc without
+# looking at the source, so another user who created a shared folder first would
+# decide what the interpreters below run.
+OWN_PYCACHE=""
+if [ -z "${PYTHONPYCACHEPREFIX:-}" ]; then
+    OWN_PYCACHE="$(/usr/bin/mktemp -d "${TMPDIR:-/tmp}/thin_with_plan_pyc.XXXXXX")"
+    if [ $? -ne 0 ] || [ -z "$OWN_PYCACHE" ]; then
+        echo "Error: cannot create a bytecode cache folder under ${TMPDIR:-/tmp}"
+        exit 1
+    fi
+    export PYTHONPYCACHEPREFIX="$OWN_PYCACHE"
+fi
+# Until the full exit handler is installed below, this one removes the cache.
+remove_own_pycache() {
+    if [ -n "$OWN_PYCACHE" ]; then
+        /bin/rm -rf "$OWN_PYCACHE"
+    fi
+}
+trap remove_own_pycache EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 size_kb() { /usr/bin/du -sk "$1" 2>/dev/null | /usr/bin/cut -f1; }
 fmt_mb() { /usr/bin/awk -v kb="${1:-0}" 'BEGIN { printf "%.1f MB", kb/1024 }'; }
@@ -481,6 +503,7 @@ PKG_BACKUP_CAND=""
 THINNING_STARTED=false
 on_exit() {
     [ -n "${VWORK:-}" ] && /bin/rm -rf "$VWORK"
+    remove_own_pycache
     # A backup whose copy never finished - disk full, an unreadable file, or a Ctrl-C
     # that the INT trap turns into an exit before cp's own status is ever tested. It
     # cannot be reached with anything deleted, because BACKUP_OK goes true the instant

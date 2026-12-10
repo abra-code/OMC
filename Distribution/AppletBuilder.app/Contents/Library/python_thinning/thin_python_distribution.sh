@@ -98,6 +98,37 @@ parse_arguments() {
     if [ -z "$PYTHON_DIR" ] || [ ! -d "$PYTHON_DIR" ]; then
         show_help
     fi
+
+    # Everything below deletes by path or by name pattern under $PYTHON_DIR, so act only on a
+    # folder that is a distribution, named by its real path.
+    local real_dir
+    real_dir="$(CDPATH= cd -P -- "$PYTHON_DIR" 2>/dev/null && pwd -P)"
+    if [ -z "$real_dir" ]; then
+        echo "Error: cannot open $PYTHON_DIR"
+        exit 1
+    fi
+    PYTHON_DIR="$real_dir"
+    local lib_count=0
+    local entry
+    for entry in "$PYTHON_DIR"/lib/python3.*; do
+        if [ -d "$entry" ]; then
+            lib_count=$((lib_count + 1))
+        fi
+    done
+    if [ ! -e "$PYTHON_DIR/bin/python3" ] || [ "$lib_count" -ne 1 ]; then
+        echo "Error: $PYTHON_DIR is not a Python distribution (it needs bin/python3 and exactly one lib/python3.* folder)"
+        exit 1
+    fi
+
+    # A component name is used in paths and name patterns: an empty name named the whole library
+    # folder, "site" matched site-packages itself, and a slash could climb out of the folder.
+    local comp
+    for comp in ${COMPONENTS[@]+"${COMPONENTS[@]}"}; do
+        if [[ ! "$comp" =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]*$ ]]; then
+            echo "Error: component name \"$comp\" is not a module or component name (letters, digits, _ . -, not starting with . or -)"
+            exit 1
+        fi
+    done
 }
 
 thin_to_single_arch() {
@@ -314,7 +345,7 @@ remove_component() {
     fi
 
     # Handle site-packages (for packages installed via pip)
-    local site_items=$(/usr/bin/find "$site_pkgs" -maxdepth 1 -name "${comp}*" 2>/dev/null || echo "")
+    local site_items=$(/usr/bin/find "$site_pkgs" -mindepth 1 -maxdepth 1 -name "${comp}*" 2>/dev/null || echo "")
     
     if [ -n "$site_items" ]; then
         local item
@@ -328,7 +359,7 @@ remove_component() {
     
     # Special: if removing pip, also remove universalPip (installed conditionally in build)
     if [[ "$comp" == "pip" ]]; then
-        local upip_items=$(/usr/bin/find "$site_pkgs" -maxdepth 1 -name "universalPip*" -o -name "uPip*" 2>/dev/null || echo "")
+        local upip_items=$(/usr/bin/find "$site_pkgs" -mindepth 1 -maxdepth 1 -name "universalPip*" -o -name "uPip*" 2>/dev/null || echo "")
         if [ -n "$upip_items" ]; then
             local item
             while IFS= read -r item; do
