@@ -6,8 +6,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/abra-code/AsyncImageCache",
       "state" : {
-        "revision" : "407070573762ebfe615179b77066ce850fa2052b",
-        "version" : "0.2.6"
+        "revision" : "c170df2f8705ffff3d4aa1d4c6edaa56a3a195c3",
+        "version" : "0.2.8"
       }
     },
     {
@@ -15,8 +15,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/abra-code/ChatView",
       "state" : {
-        "revision" : "700bd588f9d0d6ded51fa01988783ed9e760d688",
-        "version" : "0.6.5"
+        "revision" : "14fc856a291615c5004d5975bf2c2bd993576007",
+        "version" : "0.6.6"
       }
     },
     {
@@ -24,8 +24,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/abra-code/DiffView",
       "state" : {
-        "revision" : "7cd50eb73c33499da610fcca065bfc7ff5af1391",
-        "version" : "0.2.0"
+        "revision" : "9cd84ca26ef05b28892194f978f044e0f2f343db",
+        "version" : "0.3.2"
       }
     },
     {
@@ -33,8 +33,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/abra-code/RichText",
       "state" : {
-        "revision" : "84b1e0b011b32cbc75489b8c7623a5fd982b04ef",
-        "version" : "0.4.5"
+        "revision" : "9a9f73c0fff32d86fe21f3bcbbbd0b4e44fbd080",
+        "version" : "0.5.0"
       }
     }
   ],
