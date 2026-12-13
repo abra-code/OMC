@@ -11,7 +11,7 @@ JSON schema and usage documentation for `Toggle`.
    "properties": {
      "isOn": true,              // Optional: Boolean initial state, defaults to false
      "title": "Enable Feature", // Optional: String, defaults to "Toggle"
-     "style": "switch",        // Optional: "switch" (iOS/macOS/visionOS), "checkbox" (macOS only), "button" (iOS/macOS/visionOS); defaults to "switch"
+     "style": "switch",        // Optional: "switch", "checkbox" (iOS and visionOS show their switch), "button" (iOS/macOS/visionOS); defaults to the platform's style: a checkbox on macOS, Linux, Windows and a desktop-width web page, a switch on iOS, visionOS, Android and a phone-width web page
      "actionID": "toggle.changed", // Optional: String for action triggered when the user changes the value (context = the new Bool)
    }
    // Note: These properties are specific to Toggle. Baseline View properties (padding, hidden, foregroundStyle, font, background, frame, opacity, cornerRadius, actionID, disabled) and additional View protocol modifiers are inherited and applied via ActionUIRegistry.shared.applyModifiers(to: baseView, properties: element.properties).

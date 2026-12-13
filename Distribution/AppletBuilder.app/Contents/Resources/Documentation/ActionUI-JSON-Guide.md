@@ -185,7 +185,7 @@ Build the template itself from HStack, VStack, ZStack and Group, with controls a
 | `ProgressView` | Determinate or indeterminate progress |
 | `Gauge` | Value indicator |
 | `Chart` | Bar, line, point, area, rule, rectangle and sector charts (Swift Charts on Apple, ActionUI's own drawing on Linux, Windows and Android) - **Apple**, **Linux**, **Windows**, **Android**; Web shows a placeholder; see [Charts](#charts) |
-| `Table` | Multi-column data table — **macOS, iPadOS, Web** (Web shows a stacked-card layout on narrow screens) |
+| `Table` | Multi-column data table - **macOS, iOS, visionOS, Linux, Windows, Android, Web** (an iPhone and Android show only the first column, as a list; Web can show stacked cards on narrow screens) |
 | `List` | Scrollable list of items |
 | `Divider` | Visual separator |
 | `Spacer` | Flexible space |

@@ -4,7 +4,7 @@ JSON schema and usage documentation for `Table`.
 
 ```jsonc
 // Sources/Views/Table.swift
-// JSON specification for ActionUI.Table view (macOS, Linux, Android and Web; an empty view on iOS):
+// JSON specification for ActionUI.Table view (macOS, iOS, visionOS, Linux, Windows, Android and Web; an iPhone and Android show only the first column, as a list):
  {
    "type": "Table",
    "id": 1,              // Required: Non-zero positive integer for runtime programmatic interaction and diffing
@@ -26,7 +26,7 @@ JSON schema and usage documentation for `Table`.
      "widths": [100, 80, 40],               // Optional: Array of integers for ideal column widths (resizable; last column fills remaining space)
      "minWidths": [80, 60, 30],             // Optional: Array of integers for minimum column widths in points; columns cannot be resized below these. Missing entries default to 10.
      "actionID": "table.selection.changed", // Optional: Fires on selection change (all cell types)
-     "doubleClickActionID": "table.double.click" // Optional: String for double-click action (context = row index)
+     "doubleClickActionID": "table.double.click" // Optional: String for double-click action (context = row index); not on iOS, where a tap selects the row
    }
  }
    // Note: The Table view shows a multi-column table with per-column cell types specified by the columnTypes array. If columnTypes is omitted or shorter than columns, missing entries default to Text. Selection is stored as [String] in state["value"] (the selected row's columns) and highlights the row with those columns. A rows change keeps the selection on its row (an equal row, else the row with the same first column, the same one among several, with its new columns), or clears it; no actionID fires. The table-level actionID fires on every selection change the user makes, a deselect included. Button columns have their own actionID in their columnTypes entry, fired on click - this cleanly separates selection events from button click events. Baseline View properties (padding, hidden, foregroundStyle, font, background, frame, opacity, cornerRadius, actionID, disabled) and additional View protocol modifiers are inherited and applied via ActionUIRegistry.shared.applyViewModifiers(to: baseView, properties: element.properties). The applyModifiers implementation is provided by the ActionUIViewConstruction protocol extension. SwiftUI types are explicitly prefixed (e.g., SwiftUI.Table, SwiftUI.TableColumn) to avoid namespace conflicts. Uses TableColumnForEach for dynamic columns. Row text in a link or image cell opens or loads with the trust of the content the Table is in: a host that sets rows from text it got elsewhere checks the addresses in it first.
@@ -42,6 +42,11 @@ JSON schema and usage documentation for `Table`.
 //                                       Access via getElementRows / setElementRows / appendElementRows /
 //                                       clearElementRows / getElementColumnCount.
 ```
+
+## Platforms
+
+- **iPhone** (a compact width): SwiftUI shows only the first column, as a plain list with no headers. An iPad in a regular width shows every column. A tap selects a row; `doubleClickActionID` fires on macOS only.
+- **Android** draws a Table as an iPhone does: the first column of each row, as a list row. A tap selects a row.
 
 ## Toggle columns
 
@@ -76,5 +81,5 @@ Note the two conventions: in a `Table` the column is `viewPartID` and the row is
 
 ### Host differences
 
-- **Android** has no `Table` (it renders nothing there); use a `List` with a `Toggle` template.
+- **Android** shows only the first column (see Platforms), so a Toggle column shows only when it is the first. It draws `checkbox` style as a checkbox and `button` style as a switch.
 - **Web** draws `button` style as `switch`. A toggled cell keeps its place (the row is not rebuilt), so a cell of the same row that depends on the toggled column, such as another Toggle whose `disabledColumn` is that column, changes only at the next rows change.

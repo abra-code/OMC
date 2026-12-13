@@ -1,6 +1,6 @@
 {
   "type": "Table",
-  "description": "Multi-column data table. macOS only (renders EmptyView on other platforms). Rows are set at runtime via setElementRows.",
+  "description": "Multi-column data table. macOS, iOS and visionOS (an iPhone shows only the first column, as a list); EmptyView on tvOS and watchOS. Rows are set at runtime via setElementRows.",
   "id": { "policy": "optional" },
   "inheritsViewProperties": true,
   "topLevelKeys": [],
