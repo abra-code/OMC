@@ -15,8 +15,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/abra-code/ChatView",
       "state" : {
-        "revision" : "3a5902cc2047b13a3900c86397300375b639dbd9",
-        "version" : "0.6.7"
+        "revision" : "f3973c55ae65b03f6c345a9d81e5b892598c02da",
+        "version" : "0.6.8"
       }
     },
     {
