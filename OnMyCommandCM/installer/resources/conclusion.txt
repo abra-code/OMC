@@ -1,16 +1,12 @@
 OnMyCommandCM.plugin is installed in /Library/Contextual Menu Items.
 
-If Abracode Shortcuts was already running, it does not see the new
-plug-in yet: stop ShortcutObserver and start it again from Abracode
-Shortcuts, or log out and log back in. An update of the plug-in also
-takes effect only after that restart.
+If Abracode Shortcuts was already running, it does not see the new plug-in yet: stop ShortcutObserver and start it again from Abracode Shortcuts, or log out and log back in. An update of the plug-in also takes effect only after that restart.
 
 The plug-in's commands are read from this file in your home folder:
 
   ~/Library/Preferences/com.abracode.OnMyCommandCMPrefs.plist
 
-The installer does not create or change it. An example command file
-is in the Command Workshop repository, with the command reference:
+The installer does not create or change it. An example command file is in the Command Workshop repository, with the command reference:
 
   https://github.com/abra-code/OMC
   Distribution/Scripts/com.abracode.OnMyCommandCMPrefs.plist
