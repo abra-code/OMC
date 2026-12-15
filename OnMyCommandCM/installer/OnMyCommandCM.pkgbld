@@ -1,0 +1,68 @@
+{
+  "COMPONENTS" : [
+    {
+      "ADD_TO_PATH" : "",
+      "AUTH" : "Root",
+      "DESCRIPTION" : "",
+      "IDENTIFIER" : "com.abracode.pkg.OnMyCommandCM",
+      "INSTALL_LOCATION" : "\/",
+      "OVERWRITE_PERMISSIONS" : false,
+      "PAYLOAD" : [
+        {
+          "DESTINATION" : "\/Library\/Contextual Menu Items\/OnMyCommandCM.plugin",
+          "GROUP" : "wheel",
+          "MODE" : "0755",
+          "OWNER" : "root",
+          "SOURCE" : "${ARTIFACTS_DIR}\/OnMyCommandCM.plugin",
+          "VERIFY" : {
+            "ARCHITECTURES" : [
+              "x86_64",
+              "arm64"
+            ],
+            "HARDENED_RUNTIME" : true,
+            "SECURE_TIMESTAMP" : true,
+            "SIGNED_BY" : "Developer ID Application",
+            "VERSION_FLAG" : "--version"
+          }
+        }
+      ],
+      "POSTINSTALL" : "",
+      "PREINSTALL" : "",
+      "RELOCATABLE" : false,
+      "SELECTED" : true,
+      "TITLE" : "OnMyCommandCM.plugin",
+      "VERSION" : ""
+    }
+  ],
+  "DISTRIBUTION" : {
+    "CUSTOMIZE" : "never",
+    "DOMAIN" : "system",
+    "HOST_ARCHITECTURES" : [
+      "arm64",
+      "x86_64"
+    ],
+    "REQUIRE_SCRIPTS" : false,
+    "RESOURCES" : {
+      "BACKGROUND" : "",
+      "CONCLUSION" : "${PROJECT_DIR}\/resources\/conclusion.txt",
+      "LICENSE" : "${PROJECT_DIR}\/resources\/license.txt",
+      "README" : "",
+      "WELCOME" : "${PROJECT_DIR}\/resources\/welcome.txt"
+    },
+    "TITLE" : "Command Workshop Contextual Menu Plug-in"
+  },
+  "FORMAT_VERSION" : 1,
+  "PROJECT" : {
+    "ARTIFACTS_DIR" : "\/Users\/tkukielk\/Library\/Developer\/Xcode\/DerivedData\/CommandWorkshop-esxcrwnsdbcvxwcvoxhxhdoucszb\/Build\/Products\/Release",
+    "MIN_OS_VERSION" : "14.6",
+    "NAME" : "OnMyCommandCM",
+    "OUTPUT_DIR" : "dist",
+    "PACKAGE_NAME" : "${NAME}_${VERSION}.pkg",
+    "VERSION" : "6.0.0"
+  },
+  "SIGNING" : {
+    "APPLICATION_IDENTITY" : "",
+    "ENABLED" : true,
+    "INSTALLER_IDENTITY" : ""
+  }
+}

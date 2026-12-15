@@ -22,3 +22,4 @@ Distribution/AppletBuilder.app/Contents/Library/mistune
 /make-release.sh
 .build-linux/
 /Linux/Targets.old/
+OnMyCommandCM/installer/dist/

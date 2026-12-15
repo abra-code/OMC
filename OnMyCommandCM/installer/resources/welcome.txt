@@ -1,0 +1,21 @@
+Command Workshop Contextual Menu Plug-in
+
+Command Workshop (formerly OMC) runs command line tools and shell scripts
+from places in the macOS user interface. This installer places its
+contextual menu plug-in, OnMyCommandCM.plugin, in:
+
+  /Library/Contextual Menu Items
+
+The plug-in is installed for all users of this Mac and is owned by the
+system, so the installer asks for an administrator password.
+
+Abracode Shortcuts is required. macOS no longer loads contextual menu
+plug-ins into the Finder or other applications; Abracode Shortcuts loads
+them and shows their commands when you press a keyboard shortcut. It is a
+separate download, not Apple's Shortcuts app:
+
+  https://github.com/abra-code/Shortcuts
+
+The plug-in is a universal binary and requires macOS 14.6 or later.
+Nothing else on the system is modified, and no existing folder
+permissions are changed.
