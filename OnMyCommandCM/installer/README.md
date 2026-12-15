@@ -34,30 +34,31 @@ The package is made from an archive, not from a regular build. `archive_plugin.s
 OnMyCommandCM/installer/archive_plugin.sh
 ```
 
-Both documents store their `ARTIFACTS_DIR` relative to themselves, `build/OnMyCommandCM.xcarchive/Products/Library/Contextual Menu Items`, so they work in any clone with no `--artifacts-dir`. Signing comes from the project's Release settings; on a Mac without the distribution signing settings the archive is ad hoc signed, which only the local document accepts. Further arguments go to `xcodebuild`, for example `CODE_SIGN_IDENTITY=-`.
+Both documents store their `ARTIFACTS_DIR` relative to themselves, `build/OnMyCommandCM.xcarchive/Products/Library/Contextual Menu Items`, so they work in any clone with no `--artifacts-dir`. Signing comes from the project's Release settings; on a Mac without the distribution signing settings the archive is ad hoc signed. The distribution build then signs the packaged copy itself (below); the archive is left as it is. Further arguments go to `xcodebuild`, for example `CODE_SIGN_IDENTITY=-`.
 
 Every payload entry asserts `VERSION_FLAG`: the plug-in's `CFBundleShortVersionString` must equal the document's `PROJECT.VERSION`. That is the only check that catches a stale artifacts folder. Raise `PROJECT.VERSION` in both documents together with `Common/OmcVersion.xcconfig`.
 
 ## Distribution build
 
-The plug-in and the Command.framework inside it must already be signed with a Developer ID Application identity, with the hardened runtime and a secure timestamp. PackageBuilder does not re-sign a plug-in bundle.
+The packaged plug-in must be signed with a Developer ID Application identity, with the hardened runtime and a secure timestamp. Pass that identity as `--application-identity` and PackageBuilder 1.1 or later signs the copy it packages when the archive is ad hoc: the plug-in, its Command.framework and the framework's tools, inside out. An archive already signed with a Developer ID is packaged as it is.
 
-The payload VERIFY looks at the plug-in's own signature only. An ad-hoc signed framework inside it would pass and fail later, at notarization, so read the Command.framework line that `archive_plugin.sh` prints before building.
+In that second case the payload VERIFY looks at the plug-in's own signature only. An ad-hoc signed framework inside it would pass and fail later, at notarization, so read the Command.framework line that `archive_plugin.sh` prints before building.
 
-The identity is not stored in the document, so every command below needs it, `--dry-run` included; without one the build stops at the preconditions and never reaches the payload verify.
+Neither identity is stored in the document, so every command below needs them, `--dry-run` included; without the installer identity the build stops at the preconditions and never reaches the payload verify.
 
 ```sh
 PB="/Applications/PackageBuilder.app/Contents/Resources/Agents/pkgbuilder"
 ID="Developer ID Installer: <name> (<TEAMID>)"
+APP_ID="Developer ID Application: <name> (<TEAMID>)"
 
 OnMyCommandCM/installer/archive_plugin.sh
-"$PB" build OnMyCommandCM/installer/OnMyCommandCM.pkgbld --dry-run --identity "$ID"
-"$PB" build OnMyCommandCM/installer/OnMyCommandCM.pkgbld --identity "$ID"
+"$PB" build OnMyCommandCM/installer/OnMyCommandCM.pkgbld --dry-run --application-identity "$APP_ID" --identity "$ID"
+"$PB" build OnMyCommandCM/installer/OnMyCommandCM.pkgbld --application-identity "$APP_ID" --identity "$ID"
 ```
 
 ### Without PackageBuilder
 
-`makepkg.sh` is generated. It finds `resources/` relative to itself, but PackageBuilder freezes the artifacts and output folders as the absolute paths they had on the Mac that exported the script. In another clone, pass both:
+`makepkg.sh` is generated. It was exported from a document with no application identity, so it carries no signer for a bundle: give it an archive that is already signed with a Developer ID. It finds `resources/` relative to itself, but PackageBuilder freezes the artifacts and output folders as the absolute paths they had on the Mac that exported the script. In another clone, pass both:
 
 ```sh
 D=OnMyCommandCM/installer
@@ -65,6 +66,8 @@ sh "$D/makepkg.sh" --identity "$ID" --artifacts-dir "$D/build/OnMyCommandCM.xcar
 ```
 
 ### Notarize
+
+Required, not optional: Abracode Shortcuts 2.3 and later, signed with a Developer ID, loads only a plug-in that is signed with a Developer ID and notarized. Installed from a package that was not notarized, the plug-in is refused, with a "signed with a Developer ID but not notarized" line in the system log. Notarize and staple the package before it is installed anywhere:
 
 ```sh
 xcrun notarytool submit OnMyCommandCM/installer/dist/OnMyCommandCM_6.0.0.pkg --keychain-profile <profile> --wait
