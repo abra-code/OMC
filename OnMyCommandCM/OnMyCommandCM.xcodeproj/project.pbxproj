@@ -10,6 +10,7 @@
 		1D63C3B22F1F19830003586D /* Command.framework in Copy Command.framework */ = {isa = PBXBuildFile; fileRef = 1D63C3AD2F1F196C0003586D /* Command.framework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
 		1D63C5672F1F1EB40003586D /* Command.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 1D63C3AD2F1F196C0003586D /* Command.framework */; };
 		E28156CF0B46740C007F4C1E /* app.icns in Resources */ = {isa = PBXBuildFile; fileRef = E28156CE0B46740C007F4C1E /* app.icns */; };
+		1DE0C0DE0B0B0B0B0B0B0B02 /* com.abracode.OnMyCommandCMPrefs.plist in Resources */ = {isa = PBXBuildFile; fileRef = 1DE0C0DE0B0B0B0B0B0B0B01 /* com.abracode.OnMyCommandCMPrefs.plist */; };
 		E28F6E4F0841AD30004800C0 /* CoreFoundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 0AA1909FFE8422F4C02AAC07 /* CoreFoundation.framework */; };
 		E28F6E510841AD30004800C0 /* Cocoa.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = E29D23E4045BBC5700A87BAE /* Cocoa.framework */; };
 		E2AF964C0D0B344F00875BB1 /* OnMyCommandCM.cpp in Sources */ = {isa = PBXBuildFile; fileRef = E2AF964B0D0B344F00875BB1 /* OnMyCommandCM.cpp */; };
@@ -75,6 +76,7 @@
 		E25898140B3525A5001DCCBE /* ARefCounted.h */ = {isa = PBXFileReference; fileEncoding = 30; lastKnownFileType = sourcecode.c.h; path = ARefCounted.h; sourceTree = "<group>"; };
 		E258987C0B352B94001DCCBE /* CFObj.h */ = {isa = PBXFileReference; fileEncoding = 30; lastKnownFileType = sourcecode.c.h; path = CFObj.h; sourceTree = "<group>"; };
 		E28156CE0B46740C007F4C1E /* app.icns */ = {isa = PBXFileReference; lastKnownFileType = image.icns; path = app.icns; sourceTree = "<group>"; };
+		1DE0C0DE0B0B0B0B0B0B0B01 /* com.abracode.OnMyCommandCMPrefs.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; name = com.abracode.OnMyCommandCMPrefs.plist; path = Resources/com.abracode.OnMyCommandCMPrefs.plist; sourceTree = "<group>"; };
 		E28F6E570841AD30004800C0 /* OnMyCommandCM.plugin */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = OnMyCommandCM.plugin; sourceTree = BUILT_PRODUCTS_DIR; };
 		E28F6E600841ADA1004800C0 /* Info-OnMyCommandCM.plist */ = {isa = PBXFileReference; fileEncoding = 30; lastKnownFileType = text.plist.xml; path = "Info-OnMyCommandCM.plist"; sourceTree = "<group>"; };
 		E290669F0B4086F20033D5A7 /* ARefCounted.h */ = {isa = PBXFileReference; fileEncoding = 30; lastKnownFileType = sourcecode.c.h; path = ARefCounted.h; sourceTree = "<group>"; };
@@ -130,6 +132,7 @@
 			children = (
 				E28F6E600841ADA1004800C0 /* Info-OnMyCommandCM.plist */,
 				E28156CE0B46740C007F4C1E /* app.icns */,
+				1DE0C0DE0B0B0B0B0B0B0B01 /* com.abracode.OnMyCommandCMPrefs.plist */,
 			);
 			name = Resources;
 			sourceTree = "<group>";
@@ -277,6 +280,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				E28156CF0B46740C007F4C1E /* app.icns in Resources */,
+				1DE0C0DE0B0B0B0B0B0B0B02 /* com.abracode.OnMyCommandCMPrefs.plist in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

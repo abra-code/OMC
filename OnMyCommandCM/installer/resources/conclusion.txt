@@ -6,7 +6,6 @@ The plug-in's commands are read from this file in your home folder:
 
   ~/Library/Preferences/com.abracode.OnMyCommandCMPrefs.plist
 
-The installer does not create or change it. An example command file is in the Command Workshop repository, with the command reference:
+If you had no such file, the installer added one with a few example commands, such as Show File Info, for the user logged in at this Mac. An existing file is never changed; what the installer did is in /var/log/install.log, in lines starting "OnMyCommandCM postinstall:". Without this file the plug-in offers no commands. The command reference is in the Command Workshop repository:
 
   https://github.com/abra-code/OMC
-  Distribution/Scripts/com.abracode.OnMyCommandCMPrefs.plist

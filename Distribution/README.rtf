@@ -27,7 +27,6 @@ This distribution contains the following macOS products:\
 \fs24 .
 \f1  Requires Shortcuts.app:{\field{\*\fldinst{HYPERLINK "https://github.com/abra-code/Shortcuts"}}{\fldrslt https://github.com/abra-code/Shortcuts}}\
 \
-
 \
 
 \f3\i\b\fs26 Building Applets
@@ -57,19 +56,19 @@ Additional scripts are in the
 \f3\i\b\fs26 Installing Contextual Menu Plugin
 \f1\i0\b0\fs24 \
 \
-Run 
-\f0\b install_contextual_menu_plugin.sh
-\f1\b0  to install OnMyCommandCM.plugin:\
+Open the installer package, 
+\f0\b OnMyCommandCM_<version>.pkg
+\f1\b0 , to install OnMyCommandCM.plugin. The plug-in is loaded by Abracode Shortcuts ({\field{\*\fldinst{HYPERLINK "https://github.com/abra-code/Shortcuts"}}{\fldrslt https://github.com/abra-code/Shortcuts}}).\
 \
-- Installs the plugin to 
+- Installs the plug-in to 
 \f2\fs22 /Library/Contextual Menu Items/
-\f1\fs24  (requires administrator privileges - will prompt for sudo if needed)\
+\f1\fs24  (asks for an administrator password)\
 \
-- Installs 
+- Adds 
 \f2\fs22 com.abracode.OnMyCommandCMPrefs.plist
 \f1\fs24  with example commands to 
 \f2\fs22 ~/Library/Preferences/
-\f1\fs24  (skipped if already present)\
+\f1\fs24  for the logged-in user, when it is not there yet; an existing file is never changed\
 \
 \
 

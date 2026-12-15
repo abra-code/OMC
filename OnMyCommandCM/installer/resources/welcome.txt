@@ -10,4 +10,4 @@ Abracode Shortcuts is required. macOS no longer loads contextual menu plug-ins i
 
   https://github.com/abra-code/Shortcuts
 
-The plug-in is a universal binary and requires macOS 14.6 or later. Nothing else on the system is modified, and no existing folder permissions are changed.
+The plug-in is a universal binary and requires macOS 14.6 or later. If you have no command file yet, the installer adds one with example commands to your Preferences folder; an existing one is left as it is. Nothing else is modified, and no existing folder permissions are changed.

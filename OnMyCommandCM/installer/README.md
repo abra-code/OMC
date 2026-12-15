@@ -4,7 +4,21 @@ Builds `OnMyCommandCM_<version>.pkg`, which installs the Command Workshop contex
 
 This folder is tracked; only `build/` (the archive) and `dist/` (the packages) are gitignored, so the documents, the scripts and the installer resources all reach a clone.
 
-The plug-in is loaded by Abracode Shortcuts (https://github.com/abra-code/Shortcuts), not by the Finder. The package installs the plug-in only: it does not create or change the user's command file, `~/Library/Preferences/com.abracode.OnMyCommandCMPrefs.plist`, because a system package runs as root and should not write into a home folder.
+The plug-in is loaded by Abracode Shortcuts (https://github.com/abra-code/Shortcuts), not by the Finder. Without a command file, `~/Library/Preferences/com.abracode.OnMyCommandCMPrefs.plist`, the plug-in loads but offers no commands, so the package's postinstall script gives the installing user the example commands when they have none (below).
+
+## The example commands
+
+The example command file, `OnMyCommandCM/Resources/com.abracode.OnMyCommandCMPrefs.plist`, is a resource of the plug-in target, so it ships inside the signed bundle: `OnMyCommandCM.plugin/Contents/Resources/com.abracode.OnMyCommandCMPrefs.plist`.
+
+`scripts/postinstall.sh`, the postinstall of both documents, imports it for the user logged in at the screen, and only when that user has no `com.abracode.OnMyCommandCMPrefs` preferences:
+
+- Installer runs it as root, but it never writes into a home folder as root. The check and the import run as the user (`launchctl asuser` with `sudo -u`, then `defaults import`), so a symbolic link the user placed in `~/Library/Preferences` cannot redirect a write made with root's rights.
+- Any existing file at that path is left alone, even one that does not parse: a hand-edited command file with a typo is still the user's.
+- The commands go to the user logged in at the screen. That is the person running Installer, but for `installer` run over ssh or an install by device management it is whoever is at the screen then. Nothing is added when nobody is logged in at the screen (the login window, Setup Assistant), or when the target is not the startup volume.
+- Other accounts on the Mac get nothing; the file is per user.
+- It always exits 0 and logs what it did to `/var/log/install.log` (lines starting `OnMyCommandCM postinstall:`): the plug-in is installed either way.
+
+Run by hand as the logged-in user, `bash OnMyCommandCM/installer/scripts/postinstall.sh` does the same for that user, once the plug-in is installed.
 
 ## What the package guarantees
 
