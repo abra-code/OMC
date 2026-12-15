@@ -81,6 +81,8 @@ sh OnMyCommandCM/installer/makepkg-local.sh
 
 Lands `dist/OnMyCommandCM_<version>-localtest-unsigned.pkg`. Test only: macOS will not install it on another Mac. Do not pass `--identity` to this script; it would sign a package whose payload assertions do not check signing.
 
+The plug-in inside is the local, ad hoc signed build. Abracode Shortcuts 2.3 and later signed with a Developer ID loads only Developer ID signed plug-ins and refuses this one, with a "not signed with a Developer ID" line in the system log. Test it with a Shortcuts built and signed locally, which accepts any valid signature.
+
 Install it from Terminal (an administrator password is needed):
 
 ```sh
