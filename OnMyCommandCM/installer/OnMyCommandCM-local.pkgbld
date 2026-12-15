@@ -53,7 +53,7 @@
   },
   "FORMAT_VERSION" : 1,
   "PROJECT" : {
-    "ARTIFACTS_DIR" : "\/Users\/tkukielk\/Library\/Developer\/Xcode\/DerivedData\/CommandWorkshop-esxcrwnsdbcvxwcvoxhxhdoucszb\/Build\/Products\/Release",
+    "ARTIFACTS_DIR" : "build\/OnMyCommandCM.xcarchive\/Products\/Library\/Contextual Menu Items",
     "MIN_OS_VERSION" : "14.6",
     "NAME" : "OnMyCommandCM",
     "OUTPUT_DIR" : "dist",

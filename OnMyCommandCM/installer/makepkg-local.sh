@@ -1,7 +1,7 @@
 #!/bin/sh
 # makepkg-local.sh - build and sign the OnMyCommandCM installer package
 #
-# Written by PackageBuilder.app from "OnMyCommandCM-local.pkgbld" on 2026-12-14.
+# Written by PackageBuilder.app from "OnMyCommandCM-local.pkgbld" on 2026-12-15.
 #
 # Self-contained: Apple's command line tools are the only requirement, so
 # this same step runs on a CI machine with no GUI session. The pipeline is a
@@ -12,7 +12,7 @@
 #
 # Usage: sh makepkg-local.sh [options]
 #   --version <v>        Package version. Default: 6.0.0
-#   --artifacts-dir <d>  Where the payload artifacts are. Default: /Users/tkukielk/Library/Developer/Xcode/DerivedData/CommandWorkshop-esxcrwnsdbcvxwcvoxhxhdoucszb/Build/Products/Release
+#   --artifacts-dir <d>  Where the payload artifacts are. Default: /Users/tkukielk/git/OMC/OnMyCommandCM/installer/build/OnMyCommandCM.xcarchive/Products/Library/Contextual Menu Items
 #   --output-dir <d>     Where the signed package lands. Default: /Users/tkukielk/git/OMC/OnMyCommandCM/installer/dist
 #   --identity <i>       Installer signing identity. Default: (none)
 #   --application-identity <i>
@@ -31,7 +31,7 @@ project_name='OnMyCommandCM'
 package_version='6.0.0'
 installer_identity=''
 application_identity=''
-artifacts_dir='/Users/tkukielk/Library/Developer/Xcode/DerivedData/CommandWorkshop-esxcrwnsdbcvxwcvoxhxhdoucszb/Build/Products/Release'
+artifacts_dir='/Users/tkukielk/git/OMC/OnMyCommandCM/installer/build/OnMyCommandCM.xcarchive/Products/Library/Contextual Menu Items'
 output_dir='/Users/tkukielk/git/OMC/OnMyCommandCM/installer/dist'
 project_dir="$(cd "$(/usr/bin/dirname "$0")" 2>/dev/null && pwd)"
 [ -n "$project_dir" ] || project_dir="$(pwd)"
