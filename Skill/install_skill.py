@@ -11,18 +11,18 @@ intended to be pasted into a system prompt or attached as a document.
 If the requested flavor has not been built yet, build_skill.py is invoked automatically.
 
 Usage:
-    # Install the claude flavor into the current project's .claude/skills/omc/
+    # Install the claude flavor into the current project's .claude/skills/command-workshop/
     python3 Skill/install_skill.py claude
 
-    # Install the claude flavor at the user level (~/.claude/skills/omc/)
+    # Install the claude flavor at the user level (~/.claude/skills/command-workshop/)
     python3 Skill/install_skill.py claude --user
 
     # Install the claude flavor into a specific Claude Code project
     python3 Skill/install_skill.py claude --dest /path/to/project
 
     # Write the capable / lite flavor SKILL.md to a file
-    python3 Skill/install_skill.py capable --out omc-capable.md
-    python3 Skill/install_skill.py lite    --out omc-lite.md
+    python3 Skill/install_skill.py capable --out command-workshop-capable.md
+    python3 Skill/install_skill.py lite    --out command-workshop-lite.md
 
     # Or print to stdout (for piping)
     python3 Skill/install_skill.py capable --print
@@ -39,7 +39,7 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parent.parent
 DIST_DIR = REPO_ROOT / "Skill" / "dist"
 BUILD_SCRIPT = REPO_ROOT / "Skill" / "build_skill.py"
-SKILL_NAME = "omc"
+SKILL_NAME = "command-workshop"
 
 
 def ensure_built(flavor: str) -> Path:
@@ -110,12 +110,12 @@ def main() -> None:
         "--dest",
         type=Path,
         help="Destination root for claude flavor (defaults to current directory). "
-             "The skill is written to <dest>/.claude/skills/omc/.",
+             "The skill is written to <dest>/.claude/skills/command-workshop/.",
     )
     parser.add_argument(
         "--user",
         action="store_true",
-        help="Install claude flavor at user level (~/.claude/skills/omc/).",
+        help="Install claude flavor at user level (~/.claude/skills/command-workshop/).",
     )
     parser.add_argument(
         "--out",

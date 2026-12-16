@@ -110,6 +110,44 @@
         "foregroundStyle": "secondary",
         "hidden": true
       }
+    },
+    { "type": "Divider" },
+    {
+      "type": "HStack",
+      "properties": { "spacing": 12 },
+      "children": [
+        {
+          "type": "Image",
+          "properties": { "systemName": "sparkles", "font": "title2", "foregroundStyle": "secondary" }
+        },
+        {
+          "type": "VStack",
+          "properties": { "alignment": "leading", "spacing": 1 },
+          "children": [
+            { "type": "Text", "properties": { "text": "Agent Skill", "font": "headline" } },
+            {
+              "type": "Text",
+              "id": 1031,
+              "properties": {
+                "text": "Teach Claude Code or another coding agent to make applets.",
+                "font": "caption",
+                "foregroundStyle": "secondary"
+              }
+            }
+          ]
+        },
+        { "type": "Spacer" },
+        {
+          "type": "Button",
+          "id": 1032,
+          "properties": {
+            "title": "Install…",
+            "buttonStyle": "bordered",
+            "help": "Install the agent skill for Claude Code or another coding agent",
+            "actionID": "AppletBuilder.skill.dialog"
+          }
+        }
+      ]
     }
   ]
 }

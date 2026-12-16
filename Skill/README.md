@@ -1,6 +1,6 @@
 # Command Workshop Skill
 
-A multi-flavor AI agent skill that teaches a model how to build and debug Command Workshop (formerly OMC) applets for macOS.
+A multi-flavor AI agent skill that teaches a model how to build and debug Command Workshop (formerly OMC) applets for macOS and Linux.
 
 `Skill/SKILL.md` is the committed `claude` flavor, generated from `master/`. Other flavors live under `dist/` and are gitignored — build them with `Skill/build_skill.py` before installing.
 
@@ -49,10 +49,14 @@ python3 Skill/build_skill.py --master-only   # regenerate Skill/SKILL.md only
 
 The build also refreshes the committed `Skill/SKILL.md` (claude flavor) so Claude Code picks it up without a build step in consuming repos.
 
+It also writes each flavor's SKILL.md into AppletBuilder (`Distribution/AppletBuilder.app/Contents/Resources/Skill/<flavor>/SKILL.md`), which installs the skill from there; re-sign AppletBuilder after a build (`Distribution/Scripts/codesign_applet.sh Distribution/AppletBuilder.app -`).
+
 ## Install
 
+Users install the skill from AppletBuilder: **Install Agent Skill...** in its Help menu or Welcome window (`appletbuilder_user_guide.md`), which assembles it from the app with `Contents/Resources/Scripts/install_agent_skill.py`. From a checkout:
+
 ```bash
-# Anthropic Claude Code, current project: drops into ./.claude/skills/omc/
+# Anthropic Claude Code, current project: drops into ./.claude/skills/command-workshop/
 python3 Skill/install_skill.py claude
 
 # Or into a specific project / user level
@@ -60,7 +64,7 @@ python3 Skill/install_skill.py claude --dest /path/to/project
 python3 Skill/install_skill.py claude --user
 
 # Capable model: write the SKILL.md to a file to paste/attach
-python3 Skill/install_skill.py capable --out ~/Desktop/omc-capable.md
+python3 Skill/install_skill.py capable --out ~/Desktop/command-workshop-capable.md
 
 # Lite (small/local): same; or pipe to stdout
 python3 Skill/install_skill.py lite --print | pbcopy
@@ -70,7 +74,7 @@ The installer auto-runs the build if the requested flavor isn't in `dist/` yet.
 
 ### Deployment notes per flavor
 
-- **claude** — installs as a Claude Code skill: `.claude/skills/omc/{SKILL.md,docs/}`. The frontmatter `description` and `name` in SKILL.md govern when the skill activates. The bundled docs are reachable from the agent via the relative paths referenced in SKILL.md.
+- **claude** - installs as a Claude Code skill: `.claude/skills/command-workshop/{SKILL.md,docs/,scripts/}` (called `omc` before 6.0). The frontmatter `description` and `name` in SKILL.md govern when the skill activates. The bundled docs are reachable from the agent via the relative paths referenced in SKILL.md.
 - **capable** — paste `SKILL.md` into the model's system prompt, or attach as a document for tools that support per-request context.
 - **lite** — same as capable, but prefer the trigger keywords in the frontmatter so the model only engages when the user explicitly mentions Command Workshop. Tables are stripped from this flavor's SKILL.md to keep the token count low.
 

@@ -108,6 +108,7 @@ WELCOME_NAME_ID=1002
 WELCOME_VERSION_ID=1003
 WELCOME_RECENT_LIST_ID=1020
 WELCOME_NOTE_ID=1021
+WELCOME_SKILL_NOTE_ID=1031
 # The open Welcome window's UUID (one at a time; a project window closes it), and how the next
 # New Applet dialog starts ("clone": set to clone, asking for the applet to copy)
 PB_WELCOME_WINDOW="appletbuilder_welcome_window"
@@ -202,6 +203,14 @@ NEWUI_CREATE_BTN_ID=851
 # Settings dialog
 SETTINGS_EDITOR_PATH_ID=861
 SETTINGS_EDITOR_NAME_ID=862
+
+# Install Agent Skill dialog
+SKILL_TARGET_ID=1101
+SKILL_FOLDER_ID=1102
+SKILL_CHOOSE_BTN_ID=1103
+SKILL_FLAVOR_ID=1104
+SKILL_STATUS_ID=1106
+SKILL_INSTALL_BTN_ID=1107
 
 # Help Viewer
 HELP_BACK_BTN_ID=901

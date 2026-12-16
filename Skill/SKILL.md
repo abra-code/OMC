@@ -1,11 +1,11 @@
 ---
-name: omc
+name: command-workshop
 description: >
   Create, edit, debug, rebuild, or codesign Command Workshop (formerly OMC) applets for macOS and Linux. Use when the user asks to build/rebuild or codesign an applet, add a command, write an action script, configure Command.json (or a legacy Command.plist), use omc_dialog_control, chain commands, or work with AppletBuilder (incl. the appletbuilder CLI / Build & Run). For ActionUI JSON UI design, also activate the actionui skill.
 version: "1.0"
 ---
 
-# OMC Skill
+# Command Workshop Skill
 
 
 ## What is Command Workshop

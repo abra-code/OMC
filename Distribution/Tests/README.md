@@ -11,7 +11,7 @@ open as a project in itself. `Documentation/omctest_guide.md` is the reference f
 writing the files; this README is the map of what AppletBuilder does and how much
 of it is covered.
 
-Current state: **627 checks across 6 files, all passing** when run on a copy of
+Current state: **706 checks across 7 files, all passing** when run on a copy of
 the bundle (the self-guard checks of `50-thin-python` fail on the bundle in place
 in the repository; fewer where `defaults` cannot reach cfprefsd - see section 4 -
 which skips two sections and says so).
@@ -71,6 +71,7 @@ a build phase can be tested by reading its transcript instead of a window
 | L | Error/reference windows | `show.errors`, `show.reference` | indirectly, via `chain_asked` | thin |
 | M | Embedded-Python thinning | `thin.python`, `applet_thin_python` | `50-thin-python` | good |
 | N | Linux PNG icon | `icon_png.py` | `60-icon-png` | good |
+| O | Install Agent Skill | `skill.*` (5), `lib.skill.sh`, `install_agent_skill.py` | `70-agent-skill` | good |
 
 ### What each test file establishes
 
@@ -196,6 +197,16 @@ themes stop at 512 pixels, so the PNG is the largest image of at most 512, else
 the smallest larger one; an .icns with no PNG is refused and nothing is written.
 `helpers/make_icns.py` writes the fixtures: each entry a PNG signature and IHDR
 with its size, tagged so a check can tell which entry was copied.
+
+**`70-agent-skill.test.sh`** (79 checks) - Install Agent Skill: the dialog's
+controls for each target, the folder chooser (and its Cancel), installing for
+Claude Code into the test file's own home (the dialog closes and a notification
+says where), the question before replacing an installed skill (Cancel keeps it
+and the dialog, Replace leaves one whole skill), removing the skill under its
+earlier name `omc` (a link to it goes, what it points to stays; another tool's `omc` stays), the folder form
+for another agent, folders named like the skill that are not one (kept, with a
+reason), a link to a skill (replaced, never followed), and the Welcome window's
+Agent Skill line.
 
 ---
 

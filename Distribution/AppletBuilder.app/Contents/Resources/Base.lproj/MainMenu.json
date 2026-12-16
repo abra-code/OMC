@@ -58,6 +58,11 @@
           "title": "AppletBuilder Help",
           "actionID": "AppletBuilder.help.show.app",
           "keyboardShortcut": { "key": "?" }
+      } },
+      { "type": "Divider" },
+      { "type": "Button", "properties": {
+          "title": "Install Agent Skill\u2026",
+          "actionID": "AppletBuilder.skill.dialog"
       } }
     ]
   }

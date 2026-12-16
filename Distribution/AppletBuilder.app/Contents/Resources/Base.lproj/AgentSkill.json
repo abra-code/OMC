@@ -1,0 +1,100 @@
+{
+  "type": "VStack",
+  "properties": {
+    "spacing": 14,
+    "alignment": "leading",
+    "padding": "default",
+    "frame": { "width": 540 }
+  },
+  "children": [
+    {
+      "type": "Text",
+      "properties": {
+        "text": "The agent skill teaches a coding agent how applets are made: the command file, scripts, ActionUI windows and AppletBuilder's command line. Claude Code finds it in every project; for another agent, it goes into a folder you choose. Installing again refreshes it.",
+        "foregroundStyle": "secondary"
+      }
+    },
+    {
+      "type": "Form",
+      "properties": {},
+      "children": [
+        {
+          "type": "Picker",
+          "id": 1101,
+          "properties": {
+            "title": "Install for",
+            "options": [
+              { "title": "Claude Code", "tag": "claude-user" },
+              { "title": "Another agent", "tag": "other" }
+            ],
+            "pickerStyle": "menu",
+            "actionID": "AppletBuilder.skill.changed"
+          }
+        },
+        {
+          "type": "HStack",
+          "properties": { "spacing": 8 },
+          "children": [
+            {
+              "type": "TextField",
+              "id": 1102,
+              "properties": {
+                "title": "Folder",
+                "prompt": "Choose a folder",
+                "actionID": "AppletBuilder.skill.changed"
+              }
+            },
+            {
+              "type": "Button",
+              "id": 1103,
+              "properties": {
+                "title": "Choose…",
+                "buttonStyle": "bordered",
+                "help": "Choose the folder where your agent looks for skills",
+                "actionID": "AppletBuilder.skill.browse"
+              }
+            }
+          ]
+        },
+        {
+          "type": "Picker",
+          "id": 1104,
+          "properties": {
+            "title": "Skill",
+            "options": [
+              { "title": "Full, for capable models", "tag": "capable" },
+              { "title": "Short, for smaller models", "tag": "lite" }
+            ],
+            "pickerStyle": "menu",
+            "actionID": "AppletBuilder.skill.changed"
+          }
+        }
+      ]
+    },
+    {
+      "type": "Text",
+      "id": 1106,
+      "properties": {
+        "text": "",
+        "font": "callout",
+        "foregroundStyle": "secondary"
+      }
+    },
+    {
+      "type": "HStack",
+      "children": [
+        { "type": "Spacer" },
+        {
+          "type": "Button",
+          "id": 1107,
+          "properties": {
+            "title": "Install",
+            "buttonStyle": "borderedProminent",
+            "keyboardShortcut": { "key": "return" },
+            "actionID": "AppletBuilder.skill.install"
+          }
+        }
+      ]
+    }
+  ]
+}

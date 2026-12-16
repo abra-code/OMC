@@ -18,6 +18,17 @@ Fields: **Name** (becomes the executable name, COMMAND_ID prefix, and script pre
 
 AppletBuilder copies the template, renames all files to match the applet name, installs `Command.framework`, codesigns the bundle, and opens the project editor.
 
+## Installing the Agent Skill
+
+AppletBuilder carries the agent skill: instructions that teach a coding agent how applets are made (the command file, scripts, ActionUI windows and the `appletbuilder` command line). **Install Agent Skill...** in the Help menu, or **Install...** in the Agent Skill area at the bottom of the Welcome window, opens a dialog that installs it:
+
+| Install for | Where it goes |
+|---|---|
+| Claude Code | `~/.claude/skills/command-workshop/`, where every project finds it |
+| Another agent | `command-workshop/` in a folder you choose, where your agent looks for skills; the full skill is for capable models, the short one for smaller ones |
+
+Either way the skill is a folder: its SKILL.md refers to the `docs/` and `scripts/` beside it, which are copies of AppletBuilder's documentation and its command file verifier, so the skill keeps working when AppletBuilder moves. When a skill is already there, the dialog says which version and asks before replacing it. A folder of yours that has the skill's name but no SKILL.md is left alone, and nothing is installed. Before 6.0 the skill was called `omc`: installing removes a skill of that name beside the new one (a folder or link whose SKILL.md says `name: omc`; a link goes, what it points to stays). Once the skill is installed the dialog closes and a notification says where it went; Claude Code finds it in its next session. Installing again after updating AppletBuilder refreshes it. The Welcome window says whether Claude Code has the skill, and when this AppletBuilder carries a different version.
+
 ## Project Editor Tabs
 
 **General** — Applet name, bundle ID, version, minimum OS, icon. Add or edit System Services. Save writes to `Info.plist`.

@@ -18,6 +18,7 @@
 #   2b. Python thinning toolkit - thin_applet_python.py from this repo plus the three
 #      Python-Embedding tools it drives, vendored into Contents/Library/python_thinning
 #   3. OMC documentation
+#   3b. The agent skill (Skill/build_skill.py, which writes each flavor's SKILL.md into the bundle)
 #   4. ActionUI documentation (from the built ActionUIDocumentation bundle)
 #   4b. ActionUI add-on documentation (from each built add-on documentation bundle)
 #   5. Validates ElementTemplates.json against Elements/
@@ -1173,6 +1174,38 @@ done
 
 if [ "$omc_updated" -eq 0 ]; then
     echo -e "  ${GREEN}All OMC docs up to date${NC}"
+fi
+
+echo ""
+
+# ============================================================
+# 3b. Agent skill: each flavor's SKILL.md, which Install Agent Skill installs
+# ============================================================
+
+echo "-- Checking the agent skill --"
+
+skill_dest="$APPLET_BUILDER/Contents/Resources/Skill"
+skill_before="$(/bin/cat "$skill_dest"/*/SKILL.md 2>/dev/null | /usr/bin/shasum -a 256)"
+# build_skill.py writes Skill/SKILL.md, Skill/dist/ and the bundle's Resources/Skill/<flavor>/SKILL.md
+skill_log="$(PYTHONDONTWRITEBYTECODE=1 /usr/bin/python3 "$OMC_ROOT/Skill/build_skill.py" 2>&1)"
+skill_rc=$?
+if [ "$skill_rc" -ne 0 ]; then
+    echo -e "  ${RED}Skill/build_skill.py failed (status $skill_rc):${NC}"
+    printf '%s\n' "$skill_log"
+    exit 1
+fi
+for flavor in claude capable lite; do
+    if [ ! -f "$skill_dest/$flavor/SKILL.md" ]; then
+        echo -e "  ${RED}No $skill_dest/$flavor/SKILL.md after Skill/build_skill.py${NC}"
+        exit 1
+    fi
+done
+skill_after="$(/bin/cat "$skill_dest"/*/SKILL.md 2>/dev/null | /usr/bin/shasum -a 256)"
+if [ "$skill_before" != "$skill_after" ]; then
+    echo -e "  ${GREEN}Updated: the agent skill${NC}"
+    updated=1
+else
+    echo -e "  ${GREEN}The agent skill is up to date${NC}"
 fi
 
 echo ""

@@ -6,6 +6,7 @@
 
 source "${OMC_APP_BUNDLE_PATH}/Contents/Resources/Scripts/lib.prefs.sh"
 source "${OMC_APP_BUNDLE_PATH}/Contents/Resources/Scripts/lib.plist.sh"
+source "${OMC_APP_BUNDLE_PATH}/Contents/Resources/Scripts/lib.skill.sh"
 
 earlier_welcome="$(pb_get "$PB_WELCOME_WINDOW")"
 if [ -n "$earlier_welcome" ] && [ "$earlier_welcome" != "$window_uuid" ]; then
@@ -71,3 +72,6 @@ if [ "$count" -eq 0 ]; then
     set_value "$WELCOME_NOTE_ID" "No recent applets yet: the ones you open or make are listed here."
     "$dialog_tool" "$window_uuid" "$WELCOME_NOTE_ID" omc_set_property "hidden" "false"
 fi
+
+# The Agent Skill area: whether Claude Code has the skill AppletBuilder carries
+skill_welcome_note "$window_uuid"

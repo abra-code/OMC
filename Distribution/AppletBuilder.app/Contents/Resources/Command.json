@@ -517,6 +517,44 @@
       "NAME": "AppletBuilder"
     },
     {
+      "NOTES": "=== Agent Skill === Install Agent Skill (Help menu, Welcome window): installs the skill AppletBuilder carries for Claude Code (all projects) or another agent (a folder)",
+      "ACTIONUI_WINDOW": {
+        "INIT_SUBCOMMAND_ID": "AppletBuilder.skill.init",
+        "IS_BLOCKING": false,
+        "JSON_NAME": "AgentSkill",
+        "WINDOW_TITLE": "Install Agent Skill"
+      },
+      "COMMAND_ID": "AppletBuilder.skill.dialog",
+      "EXECUTION_MODE": "exe_script_file",
+      "NAME": "AppletBuilder"
+    },
+    {
+      "COMMAND_ID": "AppletBuilder.skill.init",
+      "EXECUTION_MODE": "exe_script_file",
+      "NAME": "AppletBuilder"
+    },
+    {
+      "NOTES": "A choice or the folder changed: where the skill goes, and what is installed there",
+      "COMMAND_ID": "AppletBuilder.skill.changed",
+      "EXECUTION_MODE": "exe_script_file",
+      "NAME": "AppletBuilder"
+    },
+    {
+      "CHOOSE_FOLDER_DIALOG": {
+        "BUTTON_PROMPT": "Choose",
+        "MESSAGE": "Select the folder where your agent looks for skills",
+        "USE_PATH_CACHING": false
+      },
+      "COMMAND_ID": "AppletBuilder.skill.browse",
+      "EXECUTION_MODE": "exe_script_file",
+      "NAME": "AppletBuilder"
+    },
+    {
+      "COMMAND_ID": "AppletBuilder.skill.install",
+      "EXECUTION_MODE": "exe_script_file",
+      "NAME": "AppletBuilder"
+    },
+    {
       "NOTES": "═══ Help Viewer ═══ — converts docs and opens help viewer",
       "COMMAND_ID": "AppletBuilder.help.show",
       "EXECUTION_MODE": "exe_script_file",
