@@ -203,8 +203,6 @@ vendored copy inside this bundle:
 <AppletBuilder.app>/Contents/Library/python_thinning/thin_applet_python.py
 ```
 
-(`Distribution/Scripts/thin_applet_python.py` in an OMC checkout is the same file.)
-
 ### prettify — reformat ActionUI / JSON
 
 ```

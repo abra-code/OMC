@@ -27,7 +27,7 @@ repo="$(CDPATH= cd -P -- "$here/../.." && pwd)"
 appletbuilder="$repo/Distribution/AppletBuilder.app/Contents/Resources/Agents/appletbuilder"
 # The fixture applets are temporary: on Linux they stay out of the desktop's app list
 export AB_NO_DESKTOP_ENTRY=1
-codesign_applet="$repo/Distribution/Scripts/codesign_applet.sh"
+codesign_applet="$repo/Distribution/AppletBuilder.app/Contents/Resources/Scripts/codesign_applet.sh"
 
 framework=""
 source_app=""

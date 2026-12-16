@@ -15,8 +15,8 @@
 #   1b. actionui-verify — the Swift ActionUI verifier (ActionUI's Apps/ActionUIVerifier), universal,
 #      into Contents/Helpers; AppletBuilder prefers it over the Python verifier, which stays as fallback
 #   2. mistune (markdown-to-HTML converter)
-#   2b. Python thinning toolkit - thin_applet_python.py from this repo plus the three
-#      Python-Embedding tools it drives, vendored into Contents/Library/python_thinning
+#   2b. Python thinning toolkit - checks AppletBuilder's own thin_applet_python.py and vendors
+#      the three Python-Embedding tools it drives into Contents/Library/python_thinning
 #   3. OMC documentation
 #   3b. The agent skill (Skill/build_skill.py, which writes each flavor's SKILL.md into the bundle)
 #   4. ActionUI documentation (from the built ActionUIDocumentation bundle)
@@ -92,7 +92,8 @@ ACTIONUI_VIEWER_PKG="$ACTIONUI_ROOT/Apps/ActionUIViewer"
 OMC_DOCS="$OMC_ROOT/Documentation"
 OMC_WORKSPACE="$OMC_ROOT/CommandWorkshop.xcworkspace"
 COMMANDAPPLET_BUILD="$OMC_ROOT/.build/CommandApplet"
-CODESIGN_SCRIPT="$OMC_ROOT/Distribution/Scripts/codesign_applet.sh"
+# AppletBuilder signs itself with its own copy (signing changes no script file in the bundle)
+CODESIGN_SCRIPT="$APPLET_BUILDER/Contents/Resources/Scripts/codesign_applet.sh"
 
 # ── Colors ──
 RED='\033[0;31m'
@@ -1010,15 +1011,15 @@ echo ""
 # 2b. Python thinning toolkit
 # ════════════════════════════════════════════════════════════
 #
-# What the pane's Execute button and `appletbuilder thin-python` run. The front end
-# is this repository's (Distribution/Scripts), the three tools under it are
-# Python-Embedding's; vendoring the set is what lets an applet be thinned on a
-# machine with no checkout of that repository.
+# What the pane's Execute button and `appletbuilder thin-python` run. The front end,
+# thin_applet_python.py, is AppletBuilder's own and is edited in place in the bundle;
+# the three tools under it are Python-Embedding's, vendored here, which is what lets
+# an applet be thinned on a machine with no checkout of that repository.
 #
 # A missing Python-Embedding is a WARNING, not a failure: the copies already in
 # the bundle are committed, so the app keeps working with whatever it shipped
-# with. A missing front end is an error - it lives in this repo, so its absence
-# means this script is looking in the wrong place.
+# with. A missing front end is an error - it is committed in the bundle, so its
+# absence means the bundle is damaged.
 
 echo "── Checking the Python thinning toolkit ──"
 
@@ -1035,41 +1036,18 @@ if [ "$mkdir_rc" -ne 0 ]; then
     echo -e "  ${RED}Could not create: $DEST_THINNING${NC}"
     thinning_failed=1
 else
-    THINNING_FRONT_END="$OMC_ROOT/Distribution/Scripts/thin_applet_python.py"
+    THINNING_FRONT_END="$DEST_THINNING/thin_applet_python.py"
     if [ ! -f "$THINNING_FRONT_END" ]; then
         echo -e "  ${RED}thin_applet_python.py not found at: $THINNING_FRONT_END${NC}"
         thinning_failed=1
     else
-        files_match "$THINNING_FRONT_END" "$DEST_THINNING/thin_applet_python.py"
-        match_rc=$?
-        if [ "$match_rc" -eq 0 ]; then
-            /bin/chmod 755 "$DEST_THINNING/thin_applet_python.py"
-            chmod_rc=$?
-            if [ "$chmod_rc" -ne 0 ]; then
-                echo -e "  ${RED}Failed to set mode 755 on: $DEST_THINNING/thin_applet_python.py${NC}"
-                thinning_failed=1
-            else
-                # Only when the mode took as well: a green "up to date" under a red
-                # chmod failure describes a file the app cannot execute.
-                echo -e "  ${GREEN}thin_applet_python.py up to date${NC}"
-            fi
+        /bin/chmod 755 "$THINNING_FRONT_END"
+        chmod_rc=$?
+        if [ "$chmod_rc" -ne 0 ]; then
+            echo -e "  ${RED}Failed to set mode 755 on: $THINNING_FRONT_END${NC}"
+            thinning_failed=1
         else
-            /bin/cp "$THINNING_FRONT_END" "$DEST_THINNING/thin_applet_python.py"
-            cp_rc=$?
-            if [ "$cp_rc" -ne 0 ]; then
-                echo -e "  ${RED}Failed to copy thin_applet_python.py to: $DEST_THINNING${NC}"
-                thinning_failed=1
-            else
-                /bin/chmod 755 "$DEST_THINNING/thin_applet_python.py"
-                chmod_rc=$?
-                if [ "$chmod_rc" -ne 0 ]; then
-                    echo -e "  ${RED}Failed to set mode 755 on: $DEST_THINNING/thin_applet_python.py${NC}"
-                    thinning_failed=1
-                else
-                    echo -e "  ${GREEN}thin_applet_python.py vendored${NC}"
-                    updated=1
-                fi
-            fi
+            echo -e "  ${GREEN}thin_applet_python.py present${NC}"
         fi
     fi
 

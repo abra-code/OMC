@@ -365,9 +365,9 @@ Three front doors, all running the same code - `thin_applet_python.py`, a front 
 
 - **AppletBuilder's Build & Run pane** - the **Embedded Python Thinning** group.
 - **`appletbuilder thin-python`** - the agent CLI.
-- **`Distribution/Scripts/thin_applet_python.py`** - the script itself, which is where the advanced options live.
+- **`thin_applet_python.py`** in `AppletBuilder.app/Contents/Library/python_thinning` - the script itself, which is where the advanced options live.
 
-AppletBuilder vendors the whole toolkit into `Contents/Library/python_thinning`, so the button and the CLI work with no Python-Embedding checkout on the machine. The repo copy of the script uses a sibling Python-Embedding checkout next to the Command Workshop repo, as it always has.
+AppletBuilder carries the whole toolkit in `Contents/Library/python_thinning`, so the button, the CLI and the script work with no Python-Embedding checkout on the machine.
 
 ### In AppletBuilder
 
@@ -418,7 +418,7 @@ AB="OMC/Distribution/AppletBuilder.app/Contents/Resources/Agents/appletbuilder"
 ### From the script, for the options a button cannot hold
 
 ```bash
-THIN="OMC/Distribution/Scripts/thin_applet_python.py"
+THIN="/Applications/AppletBuilder.app/Contents/Library/python_thinning/thin_applet_python.py"
 
 # 1) PLAN - trace the workload(s) and write a committable plan next to the bundle.
 "$THIN" plan MyApp.app \

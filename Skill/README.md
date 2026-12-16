@@ -49,7 +49,7 @@ python3 Skill/build_skill.py --master-only   # regenerate Skill/SKILL.md only
 
 The build also refreshes the committed `Skill/SKILL.md` (claude flavor) so Claude Code picks it up without a build step in consuming repos.
 
-It also writes each flavor's SKILL.md into AppletBuilder (`Distribution/AppletBuilder.app/Contents/Resources/Skill/<flavor>/SKILL.md`), which installs the skill from there; re-sign AppletBuilder after a build (`Distribution/Scripts/codesign_applet.sh Distribution/AppletBuilder.app -`).
+It also writes each flavor's SKILL.md into AppletBuilder (`Distribution/AppletBuilder.app/Contents/Resources/Skill/<flavor>/SKILL.md`), which installs the skill from there; re-sign AppletBuilder after a build (`Distribution/AppletBuilder.app/Contents/Resources/Scripts/codesign_applet.sh Distribution/AppletBuilder.app -`).
 
 ## Install
 
