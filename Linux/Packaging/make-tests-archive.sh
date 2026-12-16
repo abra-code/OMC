@@ -8,7 +8,7 @@
 # The archive, command-engine-tests-<engine version>-<debug|release>-<architecture>.tar.gz, holds one
 # folder of the same name:
 #   products/   the build's programs as the tests use them: CommandApplet and its support tools,
-#               ActionUI's helpers, OMCLinuxUITests, OMCLinuxPortTests, AlertTests, the master applet
+#               ActionUI's helpers, OMCLinuxUITests, OMCLinuxPortTests, AlertTests, NotifyTests, the master applet
 #               CommandApplet.app, swift-runtime-info; each loose program's library search path is
 #               the bundles' (bundle_runpath: the runtime package's folder), not the build folder's;
 #               Frameworks/Command.framework is a link into CommandApplet.app (OMCLinuxUITests looks
@@ -77,7 +77,7 @@ if [ ! -x /usr/bin/python3 ] || [ ! -x /usr/bin/tar ]; then
 fi
 
 # The programs, as build-linux.sh leaves them; the helpers are optional, as make-applet-bundle.sh has them
-programs="CommandApplet omc_dialog_control omc_next_command plister b64 filt loco alert OMCLinuxUITests OMCLinuxPortTests AlertTests"
+programs="CommandApplet omc_dialog_control omc_next_command plister b64 filt loco alert notify OMCLinuxUITests OMCLinuxPortTests AlertTests NotifyTests"
 helpers="ActionUIViewer actionui-verify"
 for program in $programs; do
     if [ ! -x "$products/$program" ]; then

@@ -4,7 +4,7 @@
 # Swift runtime than the one the programs were built with (check-swift-runtime-tests.sh runs it for
 # each earlier release, against a candidate runtime).
 #
-# Runs, from the archive's folder: OMCLinuxPortTests, OMCLinuxUITests, AlertTests, the applet launch test, the
+# Runs, from the archive's folder: OMCLinuxPortTests, OMCLinuxUITests, AlertTests, NotifyTests, the applet launch test, the
 # embedded Python applet test (with --python), and the integration tests (debug builds only: release
 # builds have no test surface). With --runtime the folder goes first on LD_LIBRARY_PATH, which the
 # loader searches before the programs' own search path (RUNPATH), so every program the tests start
@@ -14,7 +14,8 @@
 #   Without --runtime the programs use the runtime package of their own Swift runtime version
 #   (/usr/lib/command-engine/swift-<runtime version>), or a toolchain's /usr/lib/swift/linux after it.
 #   Needs a desktop session (on an agent-vm box: GNOME's Wayland socket, set up below when
-#   WAYLAND_DISPLAY is unset), python3, and for the integration tests OpenBSD netcat and timeout.
+#   WAYLAND_DISPLAY is unset), python3, dbus-run-session (NotifyTests runs on a session bus of its
+#   own), and for the integration tests OpenBSD netcat and timeout.
 # Exit status: 0 all passed, 1 a test failed, 2 bad arguments.
 
 runtime=""
@@ -106,6 +107,15 @@ record "OMCLinuxUITests" $?
 printf '\n== AlertTests ==\n'
 "$products/AlertTests"
 record "AlertTests" $?
+
+printf '\n== NotifyTests ==\n'
+if [ -x /usr/bin/dbus-run-session ]; then
+    /usr/bin/dbus-run-session -- "$products/NotifyTests" "$products/notify"
+    record "NotifyTests" $?
+else
+    printf 'no /usr/bin/dbus-run-session (Debian and Ubuntu: dbus-bin; Fedora: dbus-daemon)\n'
+    record "NotifyTests" 1
+fi
 
 printf '\n== OMCAppletLaunchTest ==\n'
 /bin/bash "$tests/OMCAppletLaunchTest/run.sh" "$products"

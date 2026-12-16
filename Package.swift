@@ -69,17 +69,20 @@ let foundationLibraries: [LinkerSetting] = [
     .linkedLibrary("m"),
     .unsafeFlags(["-L\(runtimeLibraryFolder)"] + engineRuntimeFolders.flatMap { ["-Xlinker", "-rpath", "-Xlinker", $0] }),
 ]
-// The GTK programs with no CoreFoundation (alert, AlertTests). They get the engine programs' runtime
-// path all the same: make-applet-bundle.sh and make-tests-archive.sh rewrite every program's path in
-// place (set-elf-runpath.py), which refuses a shorter one, and a debug bundle's path also names the
+// The programs with no CoreFoundation: GLib alone (notify, NotifyTests), or GTK and libadwaita too
+// (alert, AlertTests). They get the engine programs' runtime path all the same:
+// make-applet-bundle.sh and make-tests-archive.sh rewrite every program's path in place
+// (set-elf-runpath.py), which refuses a shorter one, and a debug bundle's path also names the
 // toolchain's folder, which build-linux.sh's own -rpath leaves out
-let gtkLibraries: [LinkerSetting] = [
+let glibLibraries: [LinkerSetting] = [
     .linkedLibrary("glib-2.0"),
     .linkedLibrary("gobject-2.0"),
     .linkedLibrary("gio-2.0"),
+    .unsafeFlags(engineRuntimeFolders.flatMap { ["-Xlinker", "-rpath", "-Xlinker", $0] }),
+]
+let gtkLibraries: [LinkerSetting] = glibLibraries + [
     .linkedLibrary("gtk-4"),
     .linkedLibrary("adwaita-1"),
-    .unsafeFlags(engineRuntimeFolders.flatMap { ["-Xlinker", "-rpath", "-Xlinker", $0] }),
 ]
 
 func tool(_ name: String, _ dependencies: [Target.Dependency]) -> Target {
@@ -104,6 +107,7 @@ let package = Package(
         .executable(name: "filt", targets: ["filt"]),
         .executable(name: "loco", targets: ["loco"]),
         .executable(name: "alert", targets: ["alert"]),
+        .executable(name: "notify", targets: ["notify"]),
         .executable(name: "omc_next_command", targets: ["omc_next_command"]),
         .executable(name: "omc_dialog_control", targets: ["omc_dialog_control"]),
         // The applet executable: copied into an applet bundle as its CFBundleExecutable, renamed
@@ -167,6 +171,13 @@ let package = Package(
             cSettings: cSettings,
             linkerSettings: gtkLibraries
         ),
+        // GLib and GIO alone: a desktop notification over the session bus
+        .executableTarget(
+            name: "notify",
+            path: "Linux/Targets/notify",
+            cSettings: cSettings,
+            linkerSettings: glibLibraries
+        ),
         tool("omc_next_command", ["OMCCommon"]),
         tool("omc_dialog_control", ["OMCCommon"]),
         tool("CommandApplet", ["Command"]),
@@ -195,6 +206,13 @@ let package = Package(
             path: "Linux/Tests/AlertTests",
             cSettings: cSettings,
             linkerSettings: gtkLibraries
+        ),
+        // The notify program against a notification server it puts on a session bus of its own
+        .executableTarget(
+            name: "NotifyTests",
+            path: "Linux/Tests/NotifyTests",
+            cSettings: cSettings,
+            linkerSettings: glibLibraries
         ),
     ],
     cLanguageStandard: .gnu11,

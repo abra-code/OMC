@@ -1,6 +1,6 @@
 ./notify --help
 
-macOS only: Linux applets have no `notify` tool ([command_workshop_on_linux.md](command_workshop_on_linux.md)).
+On Linux the notification goes to the desktop's notification server with the applet's name and icon; only `--sound default` plays a sound there (the desktop's message sound). Without a notification server it prints why and exits -1.
 
 ```
 NAME

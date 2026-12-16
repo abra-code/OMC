@@ -458,6 +458,34 @@ test_an_applet_bundle_has_an_icon(void)
 	remove_tree(root);
 }
 
+static void
+test_an_applet_bundle_has_an_identifier(void)
+{
+	g_autofree char *root = g_dir_make_tmp("command-identifier-test-XXXXXX", NULL);
+	g_assert_nonnull(root);
+	// The top dictionary's key, after the icon's in the same file
+	g_autofree char *both = plist_text("<key>CFBundleIconFile</key><string>AppIcon</string>\n"
+									   "<key>Nested</key><dict><key>CFBundleIdentifier</key><string>com.example.Nested</string></dict>\n"
+									   "<key>CFBundleIdentifier</key><string>com.example.Sample</string>\n");
+	g_autofree char *sample = make_icon_bundle(root, "Sample.app", both, NULL);
+	g_autofree char *identifier = command_applet_identifier(sample);
+	g_assert_cmpstr(identifier, ==, "com.example.Sample");
+
+	// Not usable: no key, an empty one, no program
+	g_autofree char *noKey = plist_text("<key>CFBundleName</key><string>NoKey</string>");
+	g_autofree char *noKeyBundle = make_icon_bundle(root, "NoKey.app", noKey, NULL);
+	g_assert_null(command_applet_identifier(noKeyBundle));
+	g_autofree char *empty = plist_text("<key>CFBundleIdentifier</key><string></string>");
+	g_autofree char *emptyBundle = make_icon_bundle(root, "Empty.app", empty, NULL);
+	g_assert_null(command_applet_identifier(emptyBundle));
+	g_autofree char *noProgram = make_icon_bundle(root, "NoProgram.app", both, NULL);
+	g_autofree char *programPath = g_build_filename(noProgram, "Contents", "Linux", "Program", NULL);
+	g_assert_cmpint(g_chmod(programPath, 0644), ==, 0);
+	g_assert_null(command_applet_identifier(noProgram));
+	g_assert_null(command_applet_identifier(NULL));
+	remove_tree(root);
+}
+
 int
 main(int argc, char *argv[])
 {
@@ -468,5 +496,6 @@ main(int argc, char *argv[])
 	g_test_add("/services/command-line", Fixture, NULL, fixture_set_up, test_the_command_line_asks_the_applet, fixture_tear_down);
 	g_test_add_func("/applet/program", test_an_applet_bundle_has_a_program);
 	g_test_add_func("/applet/icon", test_an_applet_bundle_has_an_icon);
+	g_test_add_func("/applet/identifier", test_an_applet_bundle_has_an_identifier);
 	return g_test_run();
 }

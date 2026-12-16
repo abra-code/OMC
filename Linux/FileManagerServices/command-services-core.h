@@ -66,4 +66,10 @@ char		*command_applet_program(const char *inPath, char **outName);
 // (ensure_xml_info_plist in lib.build.sh). Free with g_free.
 char		*command_applet_icon(const char *inPath);
 
+// The CFBundleIdentifier of the applet bundle at inPath (one command_applet_program finds a program
+// in), read as command_applet_icon reads the icon key: the name of its desktop entry
+// (<identifier>.desktop, linux-app-entry.py's). NULL when the bundle has no program, or its
+// Info.plist is not an XML property list with a non-empty string for that key. Free with g_free.
+char		*command_applet_identifier(const char *inPath);
+
 G_END_DECLS
