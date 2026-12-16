@@ -55,7 +55,7 @@ MyApplet.app/
 
 - **Icon:** `CFBundleIconFile` names an `.svg` or a `.png` (at most 512 pixels) in `Resources`; `.icns` is not used. AppletBuilder writes one from the applet's icon at each build, on macOS as well.
 - **No signing:** a Linux applet is not code signed, notarized or thinned.
-- **One system per bundle:** the engine in `Frameworks` is built for one system. To move an applet between macOS and Linux, copy the bundle and build it with AppletBuilder on the other system with **Force Update Binaries** turned on, which puts in that system's engine and executable. Commands, scripts and windows need no change unless they use a macOS-only feature listed below.
+- **One system per bundle:** the engine in `Frameworks` is built for one system. To move an applet between macOS and Linux, copy the bundle and build it with AppletBuilder on the other system: the build replaces the other system's executable, engine and embedded Python with its own, and lists any other program in the applet that was built for the other system (the applet's own helpers, compiled Python modules), which the author rebuilds. Commands, scripts and windows need no change unless they use a macOS-only feature listed below.
 - **Embedded Python** is a Linux build, in `Contents/Library/Python`, as on macOS.
 
 ## Commands and scripts

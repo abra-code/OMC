@@ -368,4 +368,72 @@ xml="$(ab_make_project XmlInfo)"
 log="$(ab_call_log $BUILD ensure_xml_info_plist "$xml")"
 check "an XML Info.plist is left alone, in silence" "0" "$(printf '%s\n' "$log" | /usr/bin/grep -c 'written as XML')"
 
+section "12. a bundle from the other system gets this system's engine"
+# remove_other_system_binaries: an applet copied between macOS and Linux carries the other system's
+# executable folder, framework and Python, which update_framework and update_python would keep as
+# current at the same version. The fixtures are files with the right first bytes, not real programs.
+case "$(/usr/bin/uname -s)" in
+    Linux) this_folder=Linux; other_folder=MacOS ;;
+    *) this_folder=MacOS; other_folder=Linux ;;
+esac
+macho() { /bin/mkdir -p "$(/usr/bin/dirname "$1")"; printf '\317\372\355\376rest' > "$1"; /bin/chmod 755 "$1"; }
+elf() { /bin/mkdir -p "$(/usr/bin/dirname "$1")"; printf '\177ELFrest' > "$1"; /bin/chmod 755 "$1"; }
+if [ "$this_folder" = "MacOS" ]; then this_binary=macho; other_binary=elf; else this_binary=elf; other_binary=macho; fi
+other_framework() { # the other system's layout: versioned on macOS, flat on Linux
+    if [ "$other_folder" = "MacOS" ]; then
+        /bin/mkdir -p "$1/Contents/Frameworks/Command.framework/Versions/A"
+    else
+        /bin/mkdir -p "$1/Contents/Frameworks/Command.framework"
+        printf '<plist/>\n' > "$1/Contents/Frameworks/Command.framework/Info.plist"
+    fi
+}
+remove_other() { ab_call_log $BUILD remove_other_system_binaries "$1"; }
+
+copied="$(ab_make_project CopiedApplet)"
+$other_binary "$copied/Contents/$other_folder/CopiedApplet"
+other_framework "$copied"
+$other_binary "$copied/Contents/Library/Python/bin/python3"
+$other_binary "$copied/Contents/Helpers/tool"
+$this_binary "$copied/Contents/Helpers/native"
+$other_binary "$copied/Contents/Library/Packages/mod.so"
+log="$(remove_other "$copied")"
+remove_status=$?
+check "it succeeds" "0" "$remove_status"
+check_absent "the other system's executable folder is gone" "$copied/Contents/$other_folder"
+check_absent "its framework is gone" "$copied/Contents/Frameworks/Command.framework"
+check_absent "its Python is gone" "$copied/Contents/Library/Python"
+check "each removal is reported" "3" "$(printf '%s\n' "$log" | /usr/bin/grep -c 'built for the other system: ')"
+check "the applet's own helper is listed, not removed" "1|yes" \
+    "$(printf '%s\n' "$log" | /usr/bin/grep -c '^  Contents/Helpers/tool$')|$([ -f "$copied/Contents/Helpers/tool" ] && echo yes || echo no)"
+check "so is a compiled module" "1" "$(printf '%s\n' "$log" | /usr/bin/grep -c '^  Contents/Library/Packages/mod.so$')"
+check "a helper built for this system is not listed" "0" "$(printf '%s\n' "$log" | /usr/bin/grep -c 'Helpers/native')"
+
+native="$(ab_make_project NativeApplet)"
+$this_binary "$native/Contents/$this_folder/NativeApplet"
+$this_binary "$native/Contents/Library/Python/bin/python3"
+log="$(remove_other "$native")"
+check "this system's engine is kept, in silence" "yes|yes|" \
+    "$([ -f "$native/Contents/$this_folder/NativeApplet" ] && echo yes)|$([ -f "$native/Contents/Library/Python/bin/python3" ] && echo yes)|$log"
+
+if [ "$this_folder" = "Linux" ]; then
+    signed="$(ab_make_project SignedOnMac)"
+    /bin/mkdir -p "$signed/Contents/_CodeSignature"
+    printf 'x' > "$signed/Contents/_CodeSignature/CodeResources"
+    remove_other "$signed" > /dev/null
+    check_absent "on Linux the macOS code signature is removed" "$signed/Contents/_CodeSignature"
+fi
+
+# update_framework then installs this system's framework and executable. A current framework with
+# no executable beside it gets the executable too.
+check "the build runs it before update_framework" "remove_other_system_binaries" \
+    "$(/usr/bin/sed -n '/^applet_build()/,/^}/p' "$AB_SCRIPTS/$BUILD" | /usr/bin/grep -o 'remove_other_system_binaries\|update_framework' | /usr/bin/head -1)"
+current="$(ab_make_project CurrentEngine)"
+/bin/mkdir -p "$current/Contents/Frameworks"
+/bin/cp -Rp "$OMC_APP_BUNDLE_PATH/Contents/Frameworks/Command.framework" "$current/Contents/Frameworks/"
+log="$(ab_call_log $BUILD update_framework "$current")"
+check "a current framework with no executable gets one" "1|yes" \
+    "$(printf '%s\n' "$log" | /usr/bin/grep -c 'Executable updated')|$([ -f "$current/Contents/$this_folder/CurrentEngine" ] && echo yes || echo no)"
+log="$(ab_call_log $BUILD update_framework "$current")"
+check "and the next build leaves it alone" "0" "$(printf '%s\n' "$log" | /usr/bin/grep -c 'Executable updated')"
+
 omctest_end

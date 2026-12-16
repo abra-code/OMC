@@ -829,6 +829,102 @@ linux_program_requires() { # <applet bundle>
     return 0
 }
 
+# The system a program file was built for, from its first four bytes: "macos" for Mach-O (thin or
+# universal), "linux" for ELF, nothing for anything else (a script, a text file).
+binary_system() { # <file>
+    local magic="$(/usr/bin/od -An -tx1 -N4 -- "$1" 2>/dev/null | /usr/bin/tr -d ' \n')"
+    case "$magic" in
+        7f454c46) printf 'linux\n' ;;
+        cffaedfe|cefaedfe|feedfacf|feedface|cafebabe|bebafeca|cafebabf|bfbafeca) printf 'macos\n' ;;
+    esac
+    return 0
+}
+
+# Removes one item of the other system's engine, and says so. Returns 1 when it is still there.
+remove_other_system_item() { # <path> <what it is> <bundle path with a trailing />
+    /bin/rm -rf -- "$1"
+    local rm_status=$?
+    if [ "$rm_status" -ne 0 ] || [ -e "$1" ]; then
+        ab_log "Cannot remove $2 ($1)"
+        return 1
+    fi
+    ab_log "Removed $2 built for the other system: ${1#"$3"}"
+    return 0
+}
+
+# A bundle copied from the other system carries that system's engine: its executable folder
+# (Contents/MacOS on Linux, Contents/Linux on macOS), a Command.framework of the other layout
+# (versioned on macOS, flat on Linux) and an embedded Python built for the other system. They are
+# removed here, before update_framework and update_python install this system's: both keep an item
+# of the same version as current, so a copied applet would otherwise keep the other system's engine
+# and get no executable. On Linux the macOS code signature goes too, as it seals files the bundle no
+# longer has (macOS signs again at every build). Other programs built for the other system (the
+# applet's own helpers, compiled Python modules in Library/Packages) cannot be rebuilt here: they
+# are listed as a warning and left in place. Returns 1 when something could not be removed.
+remove_other_system_binaries() { # <project-path>
+    local contents="$1/Contents"
+    local this_system="macos"
+    local other_folder="Linux"
+    if ! ab_on_macos; then
+        this_system="linux"
+        other_folder="MacOS"
+    fi
+
+    if [ -d "$contents/$other_folder" ]; then
+        # Named in the log: the folder goes whole, with anything the author kept beside the executable
+        local executable_folder_items="$(/bin/ls -A "$contents/$other_folder" 2>/dev/null | /usr/bin/tr '\n' ' ')"
+        remove_other_system_item "$contents/$other_folder" "the executable folder" "$1/" || return 1
+        ab_log "  It held: ${executable_folder_items% }"
+    fi
+
+    local framework="$contents/Frameworks/Command.framework"
+    local framework_system=""
+    if [ -d "$framework/Versions" ]; then
+        framework_system="macos"
+    elif [ -f "$framework/Info.plist" ]; then
+        framework_system="linux"
+    fi
+    if [ -n "$framework_system" ] && [ "$framework_system" != "$this_system" ]; then
+        remove_other_system_item "$framework" "Command.framework" "$1/" || return 1
+    fi
+
+    local python="$contents/Library/Python"
+    if [ -e "$python/bin/python3" ]; then
+        local python_system="$(binary_system "$python/bin/python3")"
+        if [ -n "$python_system" ] && [ "$python_system" != "$this_system" ]; then
+            remove_other_system_item "$python" "the embedded Python" "$1/" || return 1
+            ab_log "  Modules installed inside Library/Python went with it; Library/Packages is kept."
+            ab_log "  The build installs this system's Python only for an applet with Python handlers in Resources/Scripts."
+        fi
+    fi
+
+    if [ "$this_system" = "linux" ]; then
+        local signature
+        for signature in "$contents/_CodeSignature" "$contents/CodeResources"; do
+            if [ -e "$signature" ]; then
+                remove_other_system_item "$signature" "the macOS code signature" "$1/" || return 1
+            fi
+        done
+    fi
+
+    local candidates="$(/usr/bin/find "$contents" \( -path "$contents/MacOS" -o -path "$contents/Linux" \
+        -o -path "$framework" -o -path "$python" \) -prune -o -type f \
+        \( -perm -u+x -o -name '*.so' -o -name '*.so.*' -o -name '*.dylib' \) -print 2>/dev/null)"
+    local file
+    local foreign="$(printf '%s\n' "$candidates" | while IFS= read -r file; do
+        [ -n "$file" ] || continue
+        local file_system="$(binary_system "$file")"
+        if [ -n "$file_system" ] && [ "$file_system" != "$this_system" ]; then
+            printf '  %s\n' "${file#"$1/"}"
+        fi
+    done)"
+    if [ -n "$foreign" ]; then
+        ab_log "Warning: built for the other system, and not replaced by the build (rebuild them for this one):"
+        ab_log "$foreign"
+    fi
+    return 0
+}
+
 # Install or update Command.framework and executable
 update_framework() {
     local target_path="$1"
@@ -879,6 +975,12 @@ update_framework() {
         copy_executable "$target_path"
     else
         ab_log "Command.framework v${dst_version} is current"
+        # The executable can be missing beside a current framework (its folder was removed with the
+        # other system's engine, or by hand): it comes from AppletBuilder, as with a new framework.
+        local exe_name="$(plist_read "$target_path/Contents/Info.plist" CFBundleExecutable)"
+        if [ -n "$exe_name" ] && [ ! -f "$(applet_executable_folder "$target_path")/$exe_name" ]; then
+            copy_executable "$target_path"
+        fi
     fi
 }
 
@@ -1827,6 +1929,13 @@ applet_build() {
         local ts=$(/bin/date "+%Y-%m-%d %H:%M:%S")
         ab_log ""
         ab_log "Build halted — fix validation errors and try again. (${ts})"
+        return 1
+    fi
+
+    if ! remove_other_system_binaries "$project_path"; then
+        local ts=$(/bin/date "+%Y-%m-%d %H:%M:%S")
+        ab_log ""
+        ab_log "Build halted - the other system's engine could not be removed. (${ts})"
         return 1
     fi
 

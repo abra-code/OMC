@@ -11,7 +11,7 @@ open as a project in itself. `Documentation/omctest_guide.md` is the reference f
 writing the files; this README is the map of what AppletBuilder does and how much
 of it is covered.
 
-Current state: **615 checks across 6 files, all passing** when run on a copy of
+Current state: **627 checks across 6 files, all passing** when run on a copy of
 the bundle (the self-guard checks of `50-thin-python` fail on the bundle in place
 in the repository; fewer where `defaults` cannot reach cfprefsd - see section 4 -
 which skips two sections and says so).
