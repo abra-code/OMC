@@ -2,9 +2,10 @@
 //  AlertTests/main.c
 //
 //  Linux checks of the alert tool (alert/linux/alert.c): its exit status for each button, for
-//  Escape with and without a Cancel button, and for a timeout, the order of its buttons, and its
-//  refusals. The tool's own code runs here, its main renamed: a timer set before each run finds the
-//  alert among this process's windows and clicks a button or closes it, as a person would.
+//  Escape with and without a Cancel button, and for a timeout, the order of its buttons, the look of
+//  its levels, and its refusals. The tool's own code runs here, its main renamed: a timer set before
+//  each run finds the alert among this process's windows and clicks a button or closes it, as a person
+//  would.
 //  It can save what the alert looks like: AlertTests [folder for PNG files].
 //
 //  Needs a desktop session (on the agent-vm box: XDG_RUNTIME_DIR, WAYLAND_DISPLAY and
@@ -109,7 +110,8 @@ static void capture(GtkWidget *inWidget, const char *inName)
 
 // What the timer does to the alert: click the button titled click, or close it (Escape) when
 // click is NULL. It records whether it found the alert, and the left-to-right order of the buttons
-// named in order (each one's x position).
+// named in order (each one's x position), and the look of the button titled look: libadwaita's
+// "destructive-action" (red) or "suggested-action" style class.
 typedef struct Answer
 {
 	const char *click;
@@ -117,6 +119,10 @@ typedef struct Answer
 	const char *order[3];
 	gboolean found;
 	gboolean in_order;
+	const char *look;
+	gboolean destructive;
+	gboolean suggested;
+	char classes[160]; // the button's style classes, for a failed check
 } Answer;
 
 static gboolean answer_alert(gpointer inData)
@@ -139,6 +145,15 @@ static gboolean answer_alert(gpointer inData)
 		else
 			lastX = inAlert.x;
 	}
+	GtkWidget *looked = (answer->look != NULL) ? find_button(alert, answer->look) : NULL;
+	if(looked != NULL)
+	{
+		answer->destructive = gtk_widget_has_css_class(looked, "destructive-action");
+		answer->suggested = gtk_widget_has_css_class(looked, "suggested-action");
+		g_auto(GStrv) classes = gtk_widget_get_css_classes(looked);
+		g_autofree char *joined = g_strjoinv(" ", classes);
+		g_strlcpy(answer->classes, joined, sizeof(answer->classes));
+	}
 	if(answer->click == NULL)
 		adw_dialog_close(ADW_DIALOG(alert));
 	else
@@ -148,6 +163,20 @@ static gboolean answer_alert(gpointer inData)
 			gtk_widget_activate(button);
 	}
 	return G_SOURCE_REMOVE;
+}
+
+// Whether the button inAnswer looked at was destructive (inDestructive) or suggested, and not the
+// other; a failure shows the button's style classes
+static void check_look(const char *inWhat, gboolean inDestructive, const Answer *inAnswer)
+{
+	gboolean fits = inDestructive ? (inAnswer->destructive && !inAnswer->suggested) : (inAnswer->suggested && !inAnswer->destructive);
+	if(fits)
+		printf("ok   %s\n", inWhat);
+	else
+	{
+		printf("FAIL %s: the button's style classes are [%s]\n", inWhat, inAnswer->classes);
+		sFailures++;
+	}
 }
 
 // Runs the tool with inArgs (NULL-terminated, without the program name), answered by inAnswer. The
@@ -216,6 +245,31 @@ int main(int argc, char *argv[])
 		Answer answer = { NULL, "alert-ok-only", { NULL }, FALSE, FALSE };
 		const char *args[] = { "--timeout", "20", "--level", "caution", "Done.", NULL };
 		check("Escape with only OK exits 0", kAlertOK, run_alert(&answer, args));
+	}
+	// The level's look: red (destructive) only for a stop alert that offers Cancel
+	{
+		Answer answer = { "Cancel", "alert-stop", { NULL }, FALSE, FALSE, "Delete", FALSE, FALSE };
+		const char *args[] = { "--timeout", "20", "--level", "stop", "--ok", "Delete", "--cancel", "Cancel", "Delete the file?", NULL };
+		check("a stop alert with Cancel: Cancel exits 1", kAlertCancel, run_alert(&answer, args));
+		check_look("and its OK button is destructive", TRUE, &answer);
+	}
+	{
+		Answer answer = { "Cancel", NULL, { NULL }, FALSE, FALSE, "Delete", FALSE, FALSE };
+		const char *args[] = { "--timeout", "20", "--level", "stop", "--level", "unknown", "--ok", "Delete", "--cancel", "Cancel", "Sure?", NULL };
+		check("stop, then an unknown level: Cancel exits 1", kAlertCancel, run_alert(&answer, args));
+		check_look("and stop stays, as on macOS", TRUE, &answer);
+	}
+	{
+		Answer answer = { "OK", NULL, { NULL }, FALSE, FALSE, "OK", FALSE, FALSE };
+		const char *args[] = { "--timeout", "20", "--level", "stop", "It failed.", NULL };
+		check("a stop alert with only OK: OK exits 0", kAlertOK, run_alert(&answer, args));
+		check_look("and OK keeps the suggested look", FALSE, &answer);
+	}
+	{
+		Answer answer = { "Cancel", NULL, { NULL }, FALSE, FALSE, "Go", FALSE, FALSE };
+		const char *args[] = { "--timeout", "20", "--level", "caution", "--ok", "Go", "--cancel", "Cancel", "Sure?", NULL };
+		check("a caution alert with Cancel: Cancel exits 1", kAlertCancel, run_alert(&answer, args));
+		check_look("and OK keeps the suggested look", FALSE, &answer);
 	}
 	{
 		const char *args[] = { "--timeout", "0.5", "--cancel", "Cancel", "Waiting", NULL };

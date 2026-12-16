@@ -105,7 +105,7 @@ The engine's tools in `$OMC_OMC_SUPPORT_PATH`:
 | `defaults` | an applet's own settings, kept as JSON files in `~/.config` ([defaults--help.md](defaults--help.md)) |
 | `open` | opens files, folders and applications with the desktop's defaults ([open--help.md](open--help.md)) |
 | `pasteboard` | named pasteboards only; the general (clipboard) and find pasteboards are macOS only ([pasteboard--help.md](pasteboard--help.md)) |
-| `alert` | the same options and exit codes, shown as a libadwaita dialog in a window of its own (a separate program, as on macOS: the applet keeps running); `--level` shows no icon |
+| `alert` | the same options and exit codes, shown as a libadwaita dialog in a window of its own (a separate program, as on macOS: the applet keeps running); `--level` shows no icon, and a `stop` alert with a cancel button shows its OK button in red |
 | `notify` | the same options, sent to the desktop's notification server; it shows the applet's name and icon, `--sound default` plays the desktop's message sound and other sound names play nothing; `--button` and `--user-info` do nothing, as on macOS ([notify--help.md](notify--help.md)) |
 
 ## File manager services

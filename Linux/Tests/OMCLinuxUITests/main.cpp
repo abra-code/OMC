@@ -219,12 +219,15 @@ RunChecks(GApplication *inApp)
 		// No window: the alert is a window of its own; the other button answers
 		bool found = false;
 		std::string order;
+		bool destructive = false;
 		After(800, [&] {
 			GtkWidget *dialog = FindAlertDialog();
 			found = (dialog != nullptr);
 			Capture(dialog, "alert-standalone");
 			GtkWidget *other = FindButton(dialog, "Other");
 			order = ButtonOrder({other, FindButton(dialog, "Cancel"), FindButton(dialog, "OK")});
+			GtkWidget *ok = FindButton(dialog, "OK");
+			destructive = (ok != nullptr) && gtk_widget_has_css_class(ok, "destructive-action");
 			if(other != nullptr)
 				gtk_widget_activate(other);
 			else
@@ -236,6 +239,7 @@ RunChecks(GApplication *inApp)
 		// three buttons do not fit side by side in an alert of its own: libadwaita stacks them
 		Check("its buttons are other, alternate, default, in an order", (order == "left to right") || (order == "default on top"), order);
 		Check("clicking the other button answers other", response == kOMCAlertOtherResponse, ResponseName(response));
+		Check("a stop alert with an alternate shows its default button as destructive", destructive);
 		Pump(400);
 		Check("and the alert is gone", FindAlertDialog() == nullptr);
 	}
@@ -251,12 +255,14 @@ RunChecks(GApplication *inApp)
 		// Over the application's window; the default button answers
 		bool overWindow = false;
 		std::string order;
+		bool suggested = false;
 		After(800, [&] {
 			GtkWidget *dialog = FindAlertDialog();
 			overWindow = (dialog != nullptr) && (GTK_WIDGET(gtk_widget_get_root(dialog)) == window);
 			Capture(dialog, "alert-over-window");
 			GtkWidget *ok = FindButton(dialog, "Proceed");
 			order = ButtonOrder({FindButton(dialog, "Cancel"), ok});
+			suggested = (ok != nullptr) && gtk_widget_has_css_class(ok, "suggested-action") && !gtk_widget_has_css_class(ok, "destructive-action");
 			if(ok != nullptr)
 				gtk_widget_activate(ok);
 			else
@@ -267,6 +273,7 @@ RunChecks(GApplication *inApp)
 		Check("with a window, the alert shows over it", overWindow);
 		Check("two buttons are side by side, the alternate left of the default", order == "left to right", order);
 		Check("clicking the default button answers default", response == kOMCAlertDefaultResponse, ResponseName(response));
+		Check("a caution alert keeps the suggested look", suggested);
 	}
 
 	{

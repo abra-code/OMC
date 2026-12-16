@@ -1,6 +1,6 @@
 ./alert --help
 
-On Linux the alert is a libadwaita dialog in a window of its own, with the same options and exit codes; `--level` shows no icon there.
+On Linux the alert is a libadwaita dialog in a window of its own, with the same options and exit codes. `--level` shows no icon there; a `stop` alert with a cancel button shows its OK button in red, as a destructive choice.
 
 ```
 NAME

@@ -11,8 +11,10 @@
 //    the other, the alternate and the default, as on macOS, when they fit side by side; when they
 //    do not (often three buttons in an alert of its own), libadwaita stacks them, the default on
 //    top. Enter answers the default, Escape the alternate (the default when there is no
-//    alternate), as CFUserNotification's alert does. The level shows in nothing: libadwaita's
-//    alerts have no icon (the macOS levels are icons).
+//    alternate), as CFUserNotification's alert does. libadwaita's alerts have no icon (the macOS
+//    levels are icons): a stop alert with an alternate shows its default button as destructive
+//    (red), the risky choice, as the alert tool does; an alert with no alternate, and every other
+//    level, keeps the suggested look.
 //  - A notice is shown and left: it does not wait.
 //  Without GTK (no display, or a process that has not made its application) neither can be shown:
 //  the alert answers "no response" and both log their text.
@@ -84,7 +86,6 @@ OMCAlertResponse
 OMCPlatformShowAlert(OMCAlertLevel inLevel, CFStringRef inHeader, CFStringRef inMessage,
 					CFStringRef inDefaultButton, CFStringRef inAlternateButton, CFStringRef inOtherButton)
 {
-	(void)inLevel;
 	if(!gtk_is_initialized())
 	{
 		OMCLogMessage("alert not shown (no GTK): %s: %s", OMCLogCString(inHeader).c_str(), OMCLogCString(inMessage).c_str());
@@ -98,7 +99,9 @@ OMCPlatformShowAlert(OMCAlertLevel inLevel, CFStringRef inHeader, CFStringRef in
 	if(inAlternateButton != nullptr)
 		AddResponse(dialog, kAlternateResponse, inAlternateButton);
 	AddResponse(dialog, kDefaultResponse, (inDefaultButton != nullptr) ? inDefaultButton : CFSTR("OK"));
-	adw_alert_dialog_set_response_appearance(ADW_ALERT_DIALOG(dialog), kDefaultResponse, ADW_RESPONSE_SUGGESTED);
+	bool riskyChoice = (inLevel == kOMCAlertLevelStop) && (inAlternateButton != nullptr);
+	adw_alert_dialog_set_response_appearance(ADW_ALERT_DIALOG(dialog), kDefaultResponse,
+		riskyChoice ? ADW_RESPONSE_DESTRUCTIVE : ADW_RESPONSE_SUGGESTED);
 	adw_alert_dialog_set_default_response(ADW_ALERT_DIALOG(dialog), kDefaultResponse);
 	adw_alert_dialog_set_close_response(ADW_ALERT_DIALOG(dialog), (inAlternateButton != nullptr) ? kAlternateResponse : kDefaultResponse);
 

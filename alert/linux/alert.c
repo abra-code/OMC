@@ -7,8 +7,9 @@
 //
 // Buttons from left to right: other, cancel, OK, the order macOS uses. OK is the default (Enter);
 // Escape or closing the window answers Cancel when there is a Cancel button, else OK, as the
-// engine's own alerts do (OMCPlatformAlerts.cpp). --level is accepted and has no look of its own
-// (libadwaita's alert has no icon).
+// engine's own alerts do (OMCPlatformAlerts.cpp). libadwaita's alert has no icon for --level; a
+// stop alert that offers Cancel shows its OK button as destructive (red), as the engine's own stop
+// alerts do; otherwise OK keeps the suggested (accent) look.
 //
 // Exit status: 0 OK, 1 Cancel, 2 Other, 3 timed out, 255 (-1) help or an error, as on macOS.
 // Needs a desktop session (WAYLAND_DISPLAY or DISPLAY); without one it says so and exits 255.
@@ -68,7 +69,8 @@ static void print_help(void)
 	fprintf(stdout, "\t\tstop\n");
 	fprintf(stdout, "\t\tnote\n");
 	fprintf(stdout, "\t\tcaution\n");
-	fprintf(stdout, "\t\tOn Linux the level is accepted and shows no icon.\n\n");
+	fprintf(stdout, "\t\tOn Linux there is no icon; a stop alert with a cancel button\n");
+	fprintf(stdout, "\t\tshows its OK button in red, as a destructive choice.\n\n");
 	fprintf(stdout, "RETURN VALUES\n");
 	fprintf(stdout, "The alert utility exits with one of the following values:\n");
 	fprintf(stdout, "\t 0 - user pressed OK button\n");
@@ -133,6 +135,7 @@ int main(int argc, const char *argv[])
 	const char *okTitle = "OK";
 	const char *cancelTitle = NULL;
 	const char *otherTitle = NULL;
+	gboolean stopLevel = FALSE;
 
 	if((argc == 1) || ((argc > 1) && ((strcmp(argv[1], "--help") == 0) || (strcmp(argv[1], "-h") == 0))))
 	{
@@ -158,7 +161,14 @@ int main(int argc, const char *argv[])
 		else if((strcmp(param, "-o") == 0) || (strcmp(param, "--timeout") == 0))
 			timeout = strtod(value, NULL);
 		else if((strcmp(param, "-l") == 0) || (strcmp(param, "--level") == 0))
-			; // accepted, as on macOS; no icon here
+		{
+			// The levels macOS takes; an unknown name leaves the earlier one, as there. Only stop has a
+			// look here
+			if((strcmp(value, "plain") == 0) || (strcmp(value, "note") == 0) || (strcmp(value, "caution") == 0))
+				stopLevel = FALSE;
+			else if(strcmp(value, "stop") == 0)
+				stopLevel = TRUE;
+		}
 		else
 		{
 			print_usage();
@@ -187,7 +197,10 @@ int main(int argc, const char *argv[])
 	if(cancelTitle != NULL)
 		adw_alert_dialog_add_response(ADW_ALERT_DIALOG(dialog), "cancel", cancelTitle);
 	adw_alert_dialog_add_response(ADW_ALERT_DIALOG(dialog), "ok", okTitle);
-	adw_alert_dialog_set_response_appearance(ADW_ALERT_DIALOG(dialog), "ok", ADW_RESPONSE_SUGGESTED);
+	// Red for a stop alert that offers a way out: the risky choice. An OK-only stop alert (an error
+	// message) keeps the suggested look, as OK destroys nothing there
+	adw_alert_dialog_set_response_appearance(ADW_ALERT_DIALOG(dialog), "ok",
+		(stopLevel && (cancelTitle != NULL)) ? ADW_RESPONSE_DESTRUCTIVE : ADW_RESPONSE_SUGGESTED);
 	adw_alert_dialog_set_default_response(ADW_ALERT_DIALOG(dialog), "ok");
 	adw_alert_dialog_set_close_response(ADW_ALERT_DIALOG(dialog), (cancelTitle != NULL) ? "cancel" : "ok");
 
