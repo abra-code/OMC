@@ -93,20 +93,15 @@ The list is derived **directly** from the source files:
 
 `exe_script_file` does not scan the script body for `OMC_FOO` references, so non-auto variables must be declared explicitly via `ENVIRONMENT_VARIABLES`:
 
-```xml
-<dict>
-  <key>COMMAND_ID</key>
-  <string>my_action</string>
-  <key>EXECUTION_MODE</key>
-  <string>exe_script_file</string>
-  <key>ENVIRONMENT_VARIABLES</key>
-  <dict>
-    <key>OMC_OBJ_NAME</key>
-    <string></string>
-    <key>OMC_DLG_INPUT_TEXT</key>
-    <string></string>
-  </dict>
-</dict>
+```json
+{
+  "COMMAND_ID": "my_action",
+  "EXECUTION_MODE": "exe_script_file",
+  "ENVIRONMENT_VARIABLES": {
+    "OMC_OBJ_NAME": "",
+    "OMC_DLG_INPUT_TEXT": ""
+  }
+}
 ```
 
 The empty string values are placeholders — the resolved values are substituted at runtime.
@@ -122,12 +117,13 @@ echo "Input: ${OMC_DLG_INPUT_TEXT}"
 
 ## Dynamic `NAME` (menu / button label)
 
-```xml
-<key>NAME</key>
-<array>
-  <string>Process: </string>
-  <string>__OBJ_NAME__</string>
-</array>
+```json
+{
+  "NAME": [
+    "Process: ",
+    "__OBJ_NAME__"
+  ]
+}
 ```
 
 ---

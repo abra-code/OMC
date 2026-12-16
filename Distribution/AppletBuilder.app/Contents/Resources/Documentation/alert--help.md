@@ -1,5 +1,7 @@
 ./alert --help
 
+macOS only: Linux applets have no `alert` tool ([command_workshop_on_linux.md](command_workshop_on_linux.md)).
+
 ```
 NAME
 	alert - display GUI alert dialog

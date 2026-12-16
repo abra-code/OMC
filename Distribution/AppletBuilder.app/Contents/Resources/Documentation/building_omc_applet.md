@@ -87,34 +87,28 @@ MyApp.app/
 
 ## Step 2: Define Commands in Command.json
 
-AppletBuilder creates `Command.json`. The Command Engine also reads a legacy `Command.plist`, and reads `Command.json` when both are there. The examples in this guide are written as property list XML, which maps one to one onto JSON: the same keys and values, `VERSION` as the number `2`, booleans as `true`/`false`.
+AppletBuilder creates `Command.json`, and new commands go there; the examples in this guide are JSON. The Command Engine also reads a legacy `Command.plist` (the same keys and values as a property list), and reads `Command.json` when both are there.
 
 ### Root Structure
 
-```xml
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN">
-<plist version="1.0">
-<dict>
-    <key>COMMAND_LIST</key>
-    <array>
-        <!-- Commands go here -->
-    </array>
-    <key>VERSION</key>
-    <integer>2</integer>
-</dict>
-</plist>
+`COMMAND_LIST` holds the commands:
+
+```json
+{
+  "COMMAND_LIST": [],
+  "VERSION": 2
+}
 ```
 
 ### Command Identity
 
-```xml
-<dict>
-    <key>NAME</key>
-    <string>MyApp</string>              <!-- Menu label -->
-    <key>COMMAND_ID</key>
-    <string>myapp.mycommand</string>   <!-- Unique identifier for subcommands -->
-</dict>
+`NAME` is the menu label; `COMMAND_ID` is the unique identifier subcommands are called by:
+
+```json
+{
+  "NAME": "MyApp",
+  "COMMAND_ID": "myapp.mycommand"
+}
 ```
 
 **Main Command**: The first command in `COMMAND_LIST` is the main command. It either has no `COMMAND_ID` or an explicit `COMMAND_ID` of `<NAME>.main` (or bare `main`) — both forms behave identically. It is executed when files/folders are dropped on the applet (or on launch). Subcommands have unique `COMMAND_ID` values. The main command can be chained to by `<NAME>.main`, `main`, or `top!` (see `NEXT_COMMAND_ID` / `omc_next_command`).
@@ -145,15 +139,14 @@ AppletBuilder creates `Command.json`. The Command Engine also reads a legacy `Co
 
 ### Example: Main Launch Command
 
-```xml
-<dict>
-    <key>NAME</key>
-    <string>MyApp</string>          <!-- No COMMAND_ID (or COMMAND_ID = MyApp.main) = main command -->
-    <key>ACTIVATION_MODE</key>
-    <string>act_folder</string>
-    <key>EXECUTION_MODE</key>
-    <string>exe_script_file</string>
-</dict>
+With no `COMMAND_ID` (or `"COMMAND_ID": "MyApp.main"`), this is the main command:
+
+```json
+{
+  "NAME": "MyApp",
+  "ACTIVATION_MODE": "act_folder",
+  "EXECUTION_MODE": "exe_script_file"
+}
 ```
 
 Scripts: `Scripts/MyApp.main.sh`
@@ -210,18 +203,14 @@ ls -la "${OMC_OBJ_PATH}"
 
 For `exe_script_file`, environment variables that are not auto-exported must be explicitly declared using `ENVIRONMENT_VARIABLES`:
 
-```xml
-<dict>
-    <key>COMMAND_ID</key>
-    <string>my.action</string>
-    <key>EXECUTION_MODE</key>
-    <string>exe_script_file</string>
-    <key>ENVIRONMENT_VARIABLES</key>
-    <dict>
-        <key>OMC_DLG_INPUT_TEXT</key>
-        <string></string>
-    </dict>
-</dict>
+```json
+{
+  "COMMAND_ID": "my.action",
+  "EXECUTION_MODE": "exe_script_file",
+  "ENVIRONMENT_VARIABLES": {
+    "OMC_DLG_INPUT_TEXT": ""
+  }
+}
 ```
 
 > **For AI Agents**: Use `ENVIRONMENT_VARIABLES` dictionary for forcing env var exports. See [Runtime Context Reference](omc_runtime_context_reference.md) for details.
@@ -236,30 +225,20 @@ Windows are defined with **ActionUI**, a declarative JSON format for SwiftUI-bas
 
 ### Connect JSON to Command
 
-```xml
-<dict>
-    <key>NAME</key>
-    <string>MyApp</string>
-    <key>COMMAND_ID</key>
-    <string>myapp.show.window</string>
-    <key>EXECUTION_MODE</key>
-    <string>exe_script_file</string>
-    <key>ACTIONUI_WINDOW</key>
-    <dict>
-        <key>JSON_NAME</key>
-        <string>MyDialog</string>
-        <key>IS_BLOCKING</key>
-        <false/>
-        <key>INIT_SUBCOMMAND_ID</key>
-        <string>myapp.window.init</string>
-        <key>END_CANCEL_SUBCOMMAND_ID</key>
-        <string>myapp.window.close</string>
-        <key>WINDOW_TITLE</key>
-        <string>My Dialog</string>
-        <key>WINDOW_TYPE</key>
-        <string>floating</string>
-    </dict>
-</dict>
+```json
+{
+  "NAME": "MyApp",
+  "COMMAND_ID": "myapp.show.window",
+  "EXECUTION_MODE": "exe_script_file",
+  "ACTIONUI_WINDOW": {
+    "JSON_NAME": "MyDialog",
+    "IS_BLOCKING": false,
+    "INIT_SUBCOMMAND_ID": "myapp.window.init",
+    "END_CANCEL_SUBCOMMAND_ID": "myapp.window.close",
+    "WINDOW_TITLE": "My Dialog",
+    "WINDOW_TYPE": "floating"
+  }
+}
 ```
 
 ### ACTIONUI_WINDOW Keys
@@ -363,50 +342,38 @@ ALL_DATA="${OMC_ACTIONUI_TABLE_1_COLUMN_0_ALL_ROWS}"
 
 ### Save As Dialog
 
-```xml
-<dict>
-    <key>NAME</key>
-    <string>Export</string>
-    <key>COMMAND_ID</key>
-    <string>myapp.export</string>
-    <key>EXECUTION_MODE</key>
-    <string>exe_script_file</string>
-    <key>SAVE_AS_DIALOG</key>
-    <dict>
-        <key>MESSAGE</key>
-        <string>Save As...</string>
-        <key>DEFAULT_FILE_NAME</key>
-        <array>
-            <string>export_</string>
-            <string>__OBJ_NAME__</string>
-            <string>.txt</string>
-        </array>
-        <key>DEFAULT_LOCATION</key>
-        <array>
-            <string>~</string>
-        </array>
-    </dict>
-</dict>
+```json
+{
+  "NAME": "Export",
+  "COMMAND_ID": "myapp.export",
+  "EXECUTION_MODE": "exe_script_file",
+  "SAVE_AS_DIALOG": {
+    "MESSAGE": "Save As...",
+    "DEFAULT_FILE_NAME": [
+      "export_",
+      "__OBJ_NAME__",
+      ".txt"
+    ],
+    "DEFAULT_LOCATION": [
+      "~"
+    ]
+  }
+}
 ```
 
 Result: `$OMC_DLG_SAVE_AS_PATH` contains selected path.
 
 ### Input Dialog
 
-```xml
-<dict>
-    <key>INPUT_DIALOG</key>
-    <dict>
-        <key>INPUT_TYPE</key>
-        <string>text</string>
-        <key>TITLE</key>
-        <string>Enter Name</string>
-        <key>MESSAGE</key>
-        <string>Please enter a name:</string>
-        <key>DEFAULT_VALUE</key>
-        <string>__OBJ_NAME__</string>
-    </dict>
-</dict>
+```json
+{
+  "INPUT_DIALOG": {
+    "INPUT_TYPE": "text",
+    "TITLE": "Enter Name",
+    "MESSAGE": "Please enter a name:",
+    "DEFAULT_VALUE": "__OBJ_NAME__"
+  }
+}
 ```
 
 Result: `$OMC_DLG_INPUT_TEXT` contains user input.
@@ -417,11 +384,10 @@ Result: `$OMC_DLG_INPUT_TEXT` contains user input.
 
 ### Static Chaining
 
-```xml
-<dict>
-    <key>NEXT_COMMAND_ID</key>
-    <string>myapp.step2</string>
-</dict>
+```json
+{
+  "NEXT_COMMAND_ID": "myapp.step2"
+}
 ```
 
 ### Dynamic Chaining (from script)
@@ -446,15 +412,12 @@ myapp://exe?commandID=myapp.import&file=/Users/me/a.txt&file=/Users/me/b.txt
 
 A command can be run this way only when it opts in:
 
-```xml
-<dict>
-    <key>NAME</key>
-    <string>MyApp</string>
-    <key>COMMAND_ID</key>
-    <string>myapp.open.item</string>
-    <key>URL_INVOCABLE</key>
-    <true/>
-</dict>
+```json
+{
+  "NAME": "MyApp",
+  "COMMAND_ID": "myapp.open.item",
+  "URL_INVOCABLE": true
+}
 ```
 
 `text` arrives as `$OMC_OBJ_TEXT`, `file` (repeatable, absolute paths of existing items only) as `$OMC_OBJ_PATH`. Lifecycle commands (`app.will.terminate` and the others) and dialog event handlers are never run by a URL. The full rules are in the [Command Reference](omc_command_reference.md), section 3.
@@ -506,15 +469,12 @@ The Command Engine dispatches commands for app lifecycle events when a matching 
 
 Special command with `COMMAND_ID=app.will.terminate` runs when app quits:
 
-```xml
-<dict>
-    <key>NAME</key>
-    <string>MyApp</string>
-    <key>COMMAND_ID</key>
-    <string>app.will.terminate</string>
-    <key>EXECUTION_MODE</key>
-    <string>exe_script_file</string>
-</dict>
+```json
+{
+  "NAME": "MyApp",
+  "COMMAND_ID": "app.will.terminate",
+  "EXECUTION_MODE": "exe_script_file"
+}
 ```
 
 Script `Scripts/app.will.terminate.sh`:
@@ -555,26 +515,18 @@ See [AIChatApp](https://github.com/abra-code/AIChatApp) for full example.
 
 For commands that show results:
 
-```xml
-<dict>
-    <key>EXECUTION_MODE</key>
-    <string>exe_script_file_with_output_window</string>
-    <key>OUTPUT_WINDOW_SETTINGS</key>
-    <dict>
-        <key>WINDOW_TITLE</key>
-        <string>Results</string>
-        <key>WINDOW_TYPE</key>
-        <string>floating</string>
-        <key>WINDOW_WIDTH</key>
-        <integer>600</integer>
-        <key>WINDOW_HEIGHT</key>
-        <integer>400</integer>
-        <key>TEXT_FONT</key>
-        <string>Monaco</string>
-        <key>TEXT_SIZE</key>
-        <integer>11</integer>
-    </dict>
-</dict>
+```json
+{
+  "EXECUTION_MODE": "exe_script_file_with_output_window",
+  "OUTPUT_WINDOW_SETTINGS": {
+    "WINDOW_TITLE": "Results",
+    "WINDOW_TYPE": "floating",
+    "WINDOW_WIDTH": 600,
+    "WINDOW_HEIGHT": 400,
+    "TEXT_FONT": "Monaco",
+    "TEXT_SIZE": 11
+  }
+}
 ```
 
 ---
@@ -625,6 +577,7 @@ MyApp.app/
 ### Command Workshop Documentation
 - [Command Reference](omc_command_reference.md)
 - [Runtime Context Reference](omc_runtime_context_reference.md)
+- [Command Workshop on Linux](command_workshop_on_linux.md)
 - [Nib to ActionUI Migration](nib_to_actionui_migration.md) (for applets made before 6.0)
 
 ### Example Applets
@@ -649,23 +602,17 @@ MyApp.app/
 
 ## Example: Complete Mini Applet
 
-### Command.json (shown as property list XML)
-```xml
-<dict>
-    <key>NAME</key>
-    <string>FileInfo</string>
-    <key>ACTIVATION_MODE</key>
-    <string>act_file_or_folder</string>
-    <key>EXECUTION_MODE</key>
-    <string>exe_script_file_with_output_window</string>
-    <key>OUTPUT_WINDOW_SETTINGS</key>
-    <dict>
-        <key>TEXT_FONT</key>
-        <string>Monaco</string>
-        <key>TEXT_SIZE</key>
-        <integer>11</integer>
-    </dict>
-</dict>
+### Command.json
+```json
+{
+  "NAME": "FileInfo",
+  "ACTIVATION_MODE": "act_file_or_folder",
+  "EXECUTION_MODE": "exe_script_file_with_output_window",
+  "OUTPUT_WINDOW_SETTINGS": {
+    "TEXT_FONT": "Monaco",
+    "TEXT_SIZE": 11
+  }
+}
 ```
 
 ### Scripts/FileInfo.main.sh

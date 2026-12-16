@@ -135,7 +135,7 @@ exists anywhere in these projects, so `designable.nib` is the source of record t
 couplings have to be carried over, none of them visible to a schema check:
 
 1. **Controls are OMC subclasses** (`OMCButton`, `OMCTextField`, `OMCComboBox`, `OMCPopUpButton`,
-   `OMCTableView`, `OMCBox`, ...; `Nib-Guide.md` keeps the table). Each becomes the ActionUI element
+   `OMCTableView`, `OMCBox`, ...; the migration guide's appendix has the table). Each becomes the ActionUI element
    of the same role; stock AppKit views in the nib are decoration (labels, scroll views).
 2. **Two identifiers per control.** A `commandID` user-defined runtime attribute binds the control
    to a `COMMAND_ID` (tables use `selectionCommandID` / `doubleClickCommandID`); in ActionUI that is

@@ -4,6 +4,8 @@
 
 Command Workshop (formerly OMC) applets integrate with macOS **Services** via the `NSServices` array in `Info.plist`. The Command Engine uses a centralized handler to process all service invocations, routing them to the appropriate command based on the `NSUserData` value.
 
+On Linux the same entries serve the file managers: a service that takes files appears in the Services submenu of GNOME Files, Thunar and Dolphin, and a text service is not shown (see [command_workshop_on_linux.md](command_workshop_on_linux.md#file-manager-services)).
+
 **Key Command Workshop-Specific Requirements** (must be exact):
 
 | Key           | Value                     | Required | Description |

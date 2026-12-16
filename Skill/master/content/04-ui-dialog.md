@@ -43,4 +43,4 @@ source "${OMC_APP_BUNDLE_PATH}/Contents/Resources/Scripts/lib.myapp.sh"
 
 ### NIB Dialogs (removed in 6.0)
 
-Nib (Interface Builder) dialogs predate ActionUI and no longer run: since 6.0 the engine refuses a `NIB_DIALOG` command with an alert, and an applet's `MainMenu.nib` is ignored. An existing NIB applet has to be converted before it works with a 6.0 engine; that port is an agent-doable job with its own guide, `docs/nib_to_actionui_migration.md`. `docs/Nib-Guide.md` and `docs/omc_controls_user_defined_runtime_attributes.md` describe the old format for that purpose only.
+Nib (Interface Builder) dialogs predate ActionUI and no longer run: since 6.0 the engine refuses a `NIB_DIALOG` command with an alert, and an applet's `MainMenu.nib` is ignored. An existing NIB applet has to be converted before it works with a 6.0 engine; that port is an agent-doable job with its own guide, `docs/nib_to_actionui_migration.md`. Its appendix describes the old format for that purpose.

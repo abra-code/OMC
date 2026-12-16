@@ -16,6 +16,8 @@ of these bites or when behavior can't be explained from the code.
    `mapfile`, `declare -A`, and `${var,,}` are fatal parse errors that kill
    the script mid-file with no UI feedback. **Validate with `sh -n`, never
    `bash -n`** — `bash -n` passes scripts that die under the Command Engine.
+   On Linux the engine runs `.sh` with bash 5 in POSIX mode; a script that
+   passes `sh -n` on macOS runs on both systems.
 2. **Window init code goes in `INIT_SUBCOMMAND_ID`** (runs before the window
    appears). A non-blocking window's main command script runs at an
    unpredictable time — keep it `exit 0`.

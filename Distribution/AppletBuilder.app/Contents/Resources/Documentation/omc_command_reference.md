@@ -2,7 +2,7 @@
 
 ## Introduction
 
-This reference documents the **command format** (`Command.json`, or a legacy `Command.plist`) of **Command Workshop (formerly OMC)**, a low-code engine for building macOS **applets** (standalone mini-apps) and contextual menu items. Commands are defined as dictionaries in the command file, enabling shell scripts, AppleScripts, or command-line tools to execute in response to user actions via UI triggers such as buttons, menus, or file drops.
+This reference documents the **command format** (`Command.json`, or a legacy `Command.plist`) of **Command Workshop (formerly OMC)**, a low-code engine for building **applets** (standalone mini-apps) for macOS and Linux, and macOS contextual menu items. [command_workshop_on_linux.md](command_workshop_on_linux.md) lists what differs on Linux. Commands are defined as dictionaries in the command file, enabling shell scripts, AppleScripts, or command-line tools to execute in response to user actions via UI triggers such as buttons, menus, or file drops.
 
 This document reorganizes and updates the legacy [Command Description Manual](https://www.abracode.com/free/cmworkshop/Command_Description_Manual.html) by:
 - Grouping keys **logically**.
@@ -21,35 +21,31 @@ This document reorganizes and updates the legacy [Command Description Manual](ht
 
 ## 0. Root Structure
 
-The starting point for the Command Engine is the applet's command file in `MyApp.app/Contents/Resources/`: `Command.json`, which AppletBuilder creates, or a legacy `Command.plist` (when both are there, `Command.json` is read). For `OnMyCommandCM.plugin` it is `/Users/<username>/Library/Preferences/com.abracode.OnMyCommandCMPrefs.plist`. Either format holds the same root dictionary, with two required keys. The examples in this reference are written as property list XML; in `Command.json` the same keys hold the same values as JSON (`VERSION` the number `2`, booleans `true`/`false`).
+The starting point for the Command Engine is the applet's command file in `MyApp.app/Contents/Resources/`: `Command.json`, which AppletBuilder creates, or a legacy `Command.plist` (when both are there, `Command.json` is read). For `OnMyCommandCM.plugin` it is `/Users/<username>/Library/Preferences/com.abracode.OnMyCommandCMPrefs.plist`. Write new commands in `Command.json`; the examples in this reference are JSON. A legacy `Command.plist` holds the same root dictionary with the same keys and values in property list form, and the Command Engine still reads it.
 
 | Key | Type | Required | Description |
 |-----|------|----------|-------------|
 | `COMMAND_LIST` | Array of Dictionaries | Yes | Contains all **action handlers** (commands). Each dictionary follows the format described in subsequent sections. |
 | `VERSION` | Integer | Yes | **Command format version** – indicates the command file schema version understood by the Command Engine. **Current value: `2`**. This is **not** the same as the optional `VERSION` inside individual commands (which is ignored by the Command Engine). |
 
-### Root Structure (property list XML)
+### Root Structure
 
-```xml
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-  <key>COMMAND_LIST</key>
-  <array>
-    <!-- Action handlers go here -->
-    <dict>
-      <!-- ... one command definition ... -->
-    </dict>
-  </array>
-  <key>VERSION</key>
-  <integer>2</integer>
-</dict>
-</plist>
+`COMMAND_LIST` holds the action handlers, one dictionary each:
+
+```json
+{
+  "COMMAND_LIST": [
+    {
+      "NAME": "My Applet",
+      "EXECUTION_MODE": "exe_script_file"
+    }
+  ],
+  "VERSION": 2
+}
 ```
 
 > **Best Practice**:
-> - Always set `<key>VERSION</key><integer>2</integer>` at the root level for the latest Command Engine.
+> - Always set `"VERSION": 2` at the root level for the latest Command Engine.
 
 ---
 
@@ -62,7 +58,7 @@ The starting point for the Command Engine is the applet's command file in `MyApp
 | `COMMAND_ID` | String | Recommended | **Unique identifier** for the action handler. **Unique readable strings are recommended**. Used to name script files and for subcommand chaining. If omitted, the engine assigns the internal ID `top!` (valid only for a single top-level command per group). The **main command** may instead set this explicitly to `<NAME>.main` (or bare `main`); the engine normalizes either form to the same `top!` sentinel, so it behaves identically to omitting `COMMAND_ID`. References to the main command — launch, `NEXT_COMMAND_ID`, `omc_next_command`, subcommand chaining — resolve it by `<NAME>.main`, `main`, or `top!`. For `exe_script_file` action handlers, a matching script file in `Scripts/` without a command file entry is auto-synthesized — see note below. | `"my.action.handler"` |
 | `VERSION` | Integer or String | No | Semantic version for your reference (ignored by the Command Engine). | `"1.0"` |
 | `NOTES` | String | No | Developer comments (ignored by the Command Engine). | `"Removes quarantine bit"` |
-| `DISABLED` | Boolean | No | `<true/>` disables the action handler. | — |
+| `DISABLED` | Boolean | No | `true` disables the action handler. | — |
 | `CATEGORIES` | Array<String> | No | For organization of commands in a catalog (ignored by the Command Engine). | `["File", "Extended Attributes"]` |
 | `SUBMENU_NAME` | String | No | Menu nesting path in contextual menus for managing many items. Use `"/"` for root. | `"/File Commands"` |
 
@@ -85,15 +81,15 @@ The starting point for the Command Engine is the applet's command file in `MyApp
 
 ## 2. Execution Modes
 
-Declared with `<key>EXECUTION_MODE</key>`. Default `exe_shell_script` if key not present and `COMMAND` exists or `exe_script_file` if `COMMAND` is not specified.
+Declared with the `EXECUTION_MODE` key. Default `exe_shell_script` if key not present and `COMMAND` exists or `exe_script_file` if `COMMAND` is not specified.
 
 | Mode | Async/Sync | Env Vars? | Best For | Notes |
 |------|------------|-----------|---------|-------|
 | `exe_script_file` | **Async** (unless `WAIT_FOR_TASK_COMPLETION=true`) | Yes | **Applets** | **Recommended**. Script at `Resources/Scripts/<COMMAND_ID>.sh` |
 | `exe_shell_script` | **Async** (unless wait) | Yes | **Contextual menus** | Inline script; default for simple cases |
 | `exe_system` | **Sync** | No | Legacy sync | **No env vars** — use `__FOO__` only |
-| `exe_applescript` | **Sync** | No | UI scripting, driving other apps | **No env vars** — use `__FOO__` |
-| `exe_terminal` / `exe_iterm` | **Async** | Yes | Debugging, commands for advanced users | Opens in Terminal/iTerm |
+| `exe_applescript` | **Sync** | No | UI scripting, driving other apps (macOS only) | **No env vars** — use `__FOO__` |
+| `exe_terminal` / `exe_iterm` | **Async** | Yes | Debugging, commands for advanced users | Opens in Terminal/iTerm; on Linux, in the first terminal found |
 | `exe_shell_script_with_output_window` | **Async** (unless wait) | Yes | User feedback | Shows output pane |
 | `exe_script_file_with_output_window` | **Async** (unless wait) | Yes | Applet + feedback | |
 | `exe_applescript_with_output_window` | **Sync** | No | AppleScript + output | |
@@ -186,18 +182,16 @@ Every run started by a URL exports the URL as `$OMC_TRIGGER_URL`. The variable i
 
 **Use when building standalone applets.**
 
-```xml
-<dict>
-  <key>NAME</key>
-  <string>Clear Quarantine</string>
-  <key>COMMAND_ID</key>
-  <string>clear_quarantine</string>
-  <key>ACTIVATION_MODE</key>
-  <string>act_file_or_folder</string>
-  <key>EXECUTION_MODE</key> <!-- optional, exe_script_file is default when COMMAND is absent -->
-  <string>exe_script_file</string>
-</dict>
+```json
+{
+  "NAME": "Clear Quarantine",
+  "COMMAND_ID": "clear_quarantine",
+  "ACTIVATION_MODE": "act_file_or_folder",
+  "EXECUTION_MODE": "exe_script_file"
+}
 ```
+
+`EXECUTION_MODE` may be left out here: `exe_script_file` is the default when `COMMAND` is absent.
 
 **Script file**:  
 `MyApp.app/Contents/Resources/Scripts/clear_quarantine.sh`
@@ -218,27 +212,23 @@ xattr -dr com.apple.quarantine "${OMC_OBJ_PATH}"
 
 **Use in `OnMyCommandCM` or simple applets.**
 
-```xml
-<dict>
-  <key>NAME</key>
-  <string>Uncompress GZip</string>
-  <key>COMMAND_ID</key>
-  <string>uncompress_gzip</string>
-  <key>ACTIVATION_MODE</key>
-  <string>act_file</string>
-  <key>ACTIVATION_EXTENSIONS</key>
-  <array>
-    <string>gz</string>
-    <string>tgz</string>
-  </array>
-  <key>EXECUTION_MODE</key>  <!-- optional, exe_shell_script is default -->
-  <string>exe_shell_script</string>
-  <key>COMMAND</key>
-  <array>
-    <string>gzip -d "${OMC_OBJ_PATH}"</string>
-  </array>
-</dict>
+```json
+{
+  "NAME": "Uncompress GZip",
+  "COMMAND_ID": "uncompress_gzip",
+  "ACTIVATION_MODE": "act_file",
+  "ACTIVATION_EXTENSIONS": [
+    "gz",
+    "tgz"
+  ],
+  "EXECUTION_MODE": "exe_shell_script",
+  "COMMAND": [
+    "gzip -d \"${OMC_OBJ_PATH}\""
+  ]
+}
 ```
+
+`EXECUTION_MODE` may be left out here: `exe_shell_script` is the default when `COMMAND` is present.
 
 > **Best Practices**:
 > - Any special context keyword in form of `__FOO__` must be a separate string in the `COMMAND` array
@@ -267,7 +257,7 @@ See the full **[Command Workshop Runtime Context Reference](omc_runtime_context_
 
 ## 6. NIB_DIALOG (removed in 6.0)
 
-Nib (Interface Builder) dialogs are no longer supported: since 6.0 a command with `NIB_DIALOG` shows an alert naming the command and saying to use `ACTIONUI_WINDOW`, and is canceled. AppletBuilder's verifier reports the key as a warning. Convert each nib dialog to an ActionUI JSON window (section 6.1); [nib_to_actionui_migration.md](nib_to_actionui_migration.md) walks through it, and [Nib-Guide.md](Nib-Guide.md) keeps the description of the old format for reference. `OMC_NIB_DLG_GUID` remains: it is the window's UUID, the same value as `OMC_ACTIONUI_WINDOW_UUID`.
+Nib (Interface Builder) dialogs are no longer supported: since 6.0 a command with `NIB_DIALOG` shows an alert naming the command and saying to use `ACTIONUI_WINDOW`, and is canceled. AppletBuilder's verifier reports the key as a warning. Convert each nib dialog to an ActionUI JSON window (section 6.1); [nib_to_actionui_migration.md](nib_to_actionui_migration.md) walks through it. `OMC_NIB_DLG_GUID` remains: it is the window's UUID, the same value as `OMC_ACTIONUI_WINDOW_UUID`.
 
 ---
 
@@ -284,7 +274,7 @@ Nib (Interface Builder) dialogs are no longer supported: since 6.0 a command wit
 | Key | Type | Required | Description & Best Practices |
 |-----|------|----------|------------------------------|
 | `JSON_NAME` | String | Yes | Name of the `json` file **without extension** in app bundle resources. Case-sensitive. |
-| `IS_BLOCKING` | Boolean | No (default: `true`) | If `<false/>`, dialog is non-modal. |
+| `IS_BLOCKING` | Boolean | No (default: `true`) | If `false`, dialog is non-modal. |
 | `INIT_SUBCOMMAND_ID` | String | No | `COMMAND_ID` to run **before** dialog appears (e.g., populate values). |
 | `END_OK_SUBCOMMAND_ID` | String | No | `COMMAND_ID` to run on **OK / Confirm** button (actionID matching button's actionID). |
 | `END_CANCEL_SUBCOMMAND_ID` | String | No | `COMMAND_ID` to run on **Cancel** (actionID matching button's actionID). |
@@ -345,57 +335,39 @@ Nib (Interface Builder) dialogs are no longer supported: since 6.0 a command wit
 }
 ```
 
-**The command** (property list XML, as elsewhere in this reference):
-```xml
-<dict>
-  <key>NAME</key>
-  <string>Edit Settings</string>
-  <key>COMMAND_ID</key>
-  <string>show_settings_dialog</string>
-  <key>EXECUTION_MODE</key>
-  <string>exe_script_file</string>
-  <key>ACTIONUI_WINDOW</key>
-  <dict>
-    <key>JSON_NAME</key>
-    <string>SettingsDialog</string>
-    <key>INIT_SUBCOMMAND_ID</key>
-    <string>init_settings</string>
-    <key>WINDOW_TITLE</key>
-    <string>Settings</string>
-    <key>WINDOW_TYPE</key>
-    <string>floating</string>
-  </dict>
-</dict>
-
-<!-- Init: Set initial values -->
-<dict>
-  <key>NAME</key>
-  <string>Edit Settings</string>
-  <key>COMMAND_ID</key>
-  <string>init_settings</string>
-  <key>EXECUTION_MODE</key>
-  <string>exe_script_file</string>
-</dict>
-
-<!-- OK: Save settings -->
-<dict>
-  <key>NAME</key>
-  <string>Edit Settings</string>
-  <key>COMMAND_ID</key>
-  <string>save_settings</string>
-  <key>EXECUTION_MODE</key>
-  <string>exe_script_file</string>
-</dict>
-
-<!-- Cancel -->
-<dict>
-  <key>NAME</key>
-  <string>Edit Settings</string>
-  <key>COMMAND_ID</key>
-  <string>cancel_settings</string>
-  <key>EXECUTION_MODE</key>
-  <string>exe_script_file</string>
-</dict>
+**The commands** (in `Command.json`): the first opens the window; `init_settings` sets the initial values, `save_settings` handles OK and `cancel_settings` handles Cancel.
+```json
+{
+  "COMMAND_LIST": [
+    {
+      "NAME": "Edit Settings",
+      "COMMAND_ID": "show_settings_dialog",
+      "EXECUTION_MODE": "exe_script_file",
+      "ACTIONUI_WINDOW": {
+        "JSON_NAME": "SettingsDialog",
+        "INIT_SUBCOMMAND_ID": "init_settings",
+        "WINDOW_TITLE": "Settings",
+        "WINDOW_TYPE": "floating"
+      }
+    },
+    {
+      "NAME": "Edit Settings",
+      "COMMAND_ID": "init_settings",
+      "EXECUTION_MODE": "exe_script_file"
+    },
+    {
+      "NAME": "Edit Settings",
+      "COMMAND_ID": "save_settings",
+      "EXECUTION_MODE": "exe_script_file"
+    },
+    {
+      "NAME": "Edit Settings",
+      "COMMAND_ID": "cancel_settings",
+      "EXECUTION_MODE": "exe_script_file"
+    }
+  ],
+  "VERSION": 2
+}
 ```
 
 **Script** (`Scripts/init_settings.sh`):
@@ -722,9 +694,9 @@ All four dialogs share **most options**. Only `DEFAULT_FILE_NAME` option is excl
 |-----|------|---------|-------------|------------------------------|---------|
 | `MESSAGE` | String | `"Save As..."` / `"Choose File..."` / `"Choose Folder..."` / `"Choose..."` | All | Custom prompt text. | `"Select Output Folder:"` |
 | `DEFAULT_LOCATION` | Array<String> | None | All | Starting directory (resolved via special words). Use array for fallbacks. **Setting this forces the panel to open at this directory every time, which overrides macOS's own memory of the last folder the user navigated to — so the panel will _not_ reopen at the last-used location. Omit `DEFAULT_LOCATION` if you want the panel to reopen wherever the user last went** (see "Remembering the last-used folder" below). | `["__OBJ_PARENT_PATH__", "~"]` |
-| `SHOW_INVISIBLE_ITEMS` | Boolean | `false` | All | Show hidden files/folders. | `<true/>` for system paths |
-| `USE_PATH_CACHING` | Boolean | `false` | All | Reuse a path already chosen earlier in the **same command run** so a follow-up subcommand does not re-prompt. This is in-run reuse only — it is **not** cross-launch memory of the last-used folder (that is handled by macOS when `DEFAULT_LOCATION` is omitted). | `<true/>` for repeat workflows |
-| `ALLOW_MULTIPLE_ITEMS` | Boolean | `false` | `CHOOSE_FILE_DIALOG`, `CHOOSE_FOLDER_DIALOG`, `CHOOSE_OBJECT_DIALOG` | Allow selecting multiple items. When true, the corresponding context variable (e.g., `OMC_DLG_CHOOSE_FILE_PATH`) will contain all selected paths combined using the multi-object separator, prefix, and suffix from `MULTIPLE_OBJECT_SETTINGS`. | `<true/>` for selecting multiple files/folders |
+| `SHOW_INVISIBLE_ITEMS` | Boolean | `false` | All | Show hidden files/folders. | `true` for system paths |
+| `USE_PATH_CACHING` | Boolean | `false` | All | Reuse a path already chosen earlier in the **same command run** so a follow-up subcommand does not re-prompt. This is in-run reuse only — it is **not** cross-launch memory of the last-used folder (that is handled by macOS when `DEFAULT_LOCATION` is omitted). | `true` for repeat workflows |
+| `ALLOW_MULTIPLE_ITEMS` | Boolean | `false` | `CHOOSE_FILE_DIALOG`, `CHOOSE_FOLDER_DIALOG`, `CHOOSE_OBJECT_DIALOG` | Allow selecting multiple items. When true, the corresponding context variable (e.g., `OMC_DLG_CHOOSE_FILE_PATH`) will contain all selected paths combined using the multi-object separator, prefix, and suffix from `MULTIPLE_OBJECT_SETTINGS`. | `true` for selecting multiple files/folders |
 | `DIALOG_IDENTIFIER` | String | `COMMAND_ID` (if set) or none | All | Panel identifier for AppKit state persistence. Defaults to `COMMAND_ID`, so panels are already persisted per command even without setting this. macOS saves per-identifier state in the app's prefs — both window **size/position** and the **last-used directory** (stored as `<identifier> - NSOSPLastRootDirectory`). Use the **same** identifier across commands to share that state (e.g. one extract location for several extract commands). The remembered directory is restored on open **unless `DEFAULT_LOCATION` forces a directory** (which overrides it — see `DEFAULT_LOCATION`). | `"com.example.sharedPanel"` |
 | `BUTTON_PROMPT` | String | `"Open"` / `"Save"` | All | Custom button text (e.g., "Import", "Select", "Choose"). Improves context for users. | `"Import"` for import dialogs |
 | `ALLOWED_CONTENT_TYPES` | Array<String> | None | All | Array of UTI strings to filter visible files (e.g., `public.image`, `public.audio`, `com.adobe.pdf`). Uses the `allowedContentTypes` property of `NSOpenPanel`/`NSSavePanel`. When set, only files matching the specified Uniform Type Identifiers are selectable. | `["public.image", "public.jpeg"]` for image-only selection |
@@ -752,48 +724,35 @@ There is no built-in "use `DEFAULT_LOCATION` only the first time, then remember"
 
 ### Example: Shared + Exclusive Usage
 
-```xml
-<!-- Save As with pre-filled name, cached location, and custom button -->
-<key>SAVE_AS_DIALOG</key>
-<dict>
-  <key>MESSAGE</key>
-  <string>Save Processed File</string>
-  <key>DEFAULT_FILE_NAME</key>
-  <array>
-    <string>Processed-</string>
-    <string>__OBJ_NAME__</string>
-  </array>
-  <key>DEFAULT_LOCATION</key>
-  <array>
-    <string>__OBJ_PARENT_PATH__</string>
-  </array>
-  <key>USE_PATH_CACHING</key>
-  <true/>
-  <key>BUTTON_PROMPT</key>
-  <string>Export</string>
-</dict>
+A command with a Save As dialog (a pre-filled name, a cached location and a custom button) and a Choose Folder dialog that shares its panel state with other commands:
 
-<!-- Choose Folder with shared panel state -->
-<key>CHOOSE_FOLDER_DIALOG</key>
-<dict>
-  <key>MESSAGE</key>
-  <string>Select Destination</string>
-  <key>DEFAULT_LOCATION</key>
-  <array>
-    <string>~</string>
-  </array>
-  <key>USE_PATH_CACHING</key>
-  <true/>
-  <key>DIALOG_IDENTIFIER</key>
-  <string>com.example.folderPicker</string>
-  <key>BUTTON_PROMPT</key>
-  <string>Select</string>
-</dict>
-
-<key>COMMAND</key>
-<array>
-  <string>cp "${OMC_OBJ_PATH}" "${OMC_DLG_SAVE_AS_PATH}"</string>
-</array>
+```json
+{
+  "SAVE_AS_DIALOG": {
+    "MESSAGE": "Save Processed File",
+    "DEFAULT_FILE_NAME": [
+      "Processed-",
+      "__OBJ_NAME__"
+    ],
+    "DEFAULT_LOCATION": [
+      "__OBJ_PARENT_PATH__"
+    ],
+    "USE_PATH_CACHING": true,
+    "BUTTON_PROMPT": "Export"
+  },
+  "CHOOSE_FOLDER_DIALOG": {
+    "MESSAGE": "Select Destination",
+    "DEFAULT_LOCATION": [
+      "~"
+    ],
+    "USE_PATH_CACHING": true,
+    "DIALOG_IDENTIFIER": "com.example.folderPicker",
+    "BUTTON_PROMPT": "Select"
+  },
+  "COMMAND": [
+    "cp \"${OMC_OBJ_PATH}\" \"${OMC_DLG_SAVE_AS_PATH}\""
+  ]
+}
 ```
 
 ---
@@ -808,28 +767,23 @@ The dialog type (files only, folders only, or both) is automatically determined 
 
 **Supported options**: `MESSAGE`, `DEFAULT_LOCATION`, `SHOW_INVISIBLE_ITEMS`, `ALLOW_MULTIPLE_ITEMS`, `DIALOG_IDENTIFIER`, `BUTTON_PROMPT`, `ALLOWED_CONTENT_TYPES` (same as other navigation dialogs). `USE_PATH_CACHING` is not applicable — the open dialog always presents a fresh panel.
 
-```xml
-<!-- Main command with customized open dialog for an image processor -->
-<key>ACTIVATION_MODE</key>
-<string>act_file</string>
+A main command with a customized open dialog, for an image processor:
 
-<key>OPEN_OBJECT_DIALOG</key>
-<dict>
-  <key>MESSAGE</key>
-  <string>Select images to process</string>
-  <key>BUTTON_PROMPT</key>
-  <string>Import</string>
-  <key>ALLOW_MULTIPLE_ITEMS</key>
-  <true/>
-  <key>DEFAULT_LOCATION</key>
-  <array>
-    <string>~/Pictures</string>
-  </array>
-  <key>ALLOWED_CONTENT_TYPES</key>
-  <array>
-    <string>public.image</string>
-  </array>
-</dict>
+```json
+{
+  "ACTIVATION_MODE": "act_file",
+  "OPEN_OBJECT_DIALOG": {
+    "MESSAGE": "Select images to process",
+    "BUTTON_PROMPT": "Import",
+    "ALLOW_MULTIPLE_ITEMS": true,
+    "DEFAULT_LOCATION": [
+      "~/Pictures"
+    ],
+    "ALLOWED_CONTENT_TYPES": [
+      "public.image"
+    ]
+  }
+}
 ```
 
 ---
@@ -880,7 +834,7 @@ The window shows the command's **standard output only**; standard error is not c
 | `TEXT_COLOR` | String | System text color | Text color: 6 hex digits RRGGBB, with or without a leading `#`. Without it the text follows the system's light or dark appearance. | `"#002B36"` |
 | `BACKGROUND_COLOR` | String | System text background | Background color: 6 hex digits RRGGBB, with or without a leading `#`. Without it the background follows the system's light or dark appearance. | `"#FDF6E3"` |
 | `AUTO_CLOSE_TIMEOUT` | Real | None (stays open) | Closes the window this many seconds after the command ends; `0` closes it at once. | `5.0` |
-| `AUTO_CLOSE_ON_SUCCESS_ONLY` | Boolean | `true` | With `AUTO_CLOSE_TIMEOUT`: close only after a command that succeeded, so a failed command's output stays visible. `false` closes after a failure too. | `<false/>` |
+| `AUTO_CLOSE_ON_SUCCESS_ONLY` | Boolean | `true` | With `AUTO_CLOSE_TIMEOUT`: close only after a command that succeeded, so a failed command's output stays visible. `false` closes after a failure too. | `false` |
 
 > **Removed in version 5.6**: the output window is a built-in ActionUI document, and these keys are ignored (the verifier warns): `WINDOW_ALPHA` (transparency), `WINDOW_OPEN_FADE_IN`, `WINDOW_CLOSE_FADE_OUT`, `CUSTOM_WINDOW_PNG_IMAGE` and every `CUSTOM_TEXTBOX_*`, `CUSTOM_CLOSEBOX_*` and `CUSTOM_RESIZEBOX_*` key (custom PNG-shaped windows).
 
@@ -900,45 +854,29 @@ The window shows the command's **standard output only**; standard error is not c
 
 ### Example: Positioned Output Window that Closes by Itself
 
-```xml
-<dict>
-  <key>NAME</key>
-  <string>Run Diagnosis</string>
-  <key>COMMAND_ID</key>
-  <string>run_diagnostic</string>
-  <key>EXECUTION_MODE</key>
-  <string>exe_script_file_with_output_window</string>
-  <key>OUTPUT_WINDOW_SETTINGS</key>
-  <dict>
-    <key>WINDOW_TITLE</key>
-    <array>
-      <string>Diagnosis: </string>
-      <string>__OBJ_NAME__</string>
-    </array>
-    <key>WINDOW_TYPE</key>
-    <string>regular</string>
-    <key>WINDOW_POSITION</key>
-    <string>absolute</string>
-    <key>FRACT_POSITION_LEFT</key>
-    <real>0.66</real>
-    <key>FRACT_POSITION_TOP</key>
-    <real>0.33</real>
-    <key>WINDOW_WIDTH</key>
-    <integer>500</integer>
-    <key>WINDOW_HEIGHT</key>
-    <integer>300</integer>
-    <key>TEXT_FONT</key>
-    <string>Menlo-Regular</string>
-    <key>TEXT_SIZE</key>
-    <integer>13</integer>
-    <key>TEXT_COLOR</key>
-    <string>#002B36</string>
-    <key>BACKGROUND_COLOR</key>
-    <string>#FDF6E3</string>
-    <key>AUTO_CLOSE_TIMEOUT</key>
-    <real>5.0</real>
-  </dict>
-</dict>
+```json
+{
+  "NAME": "Run Diagnosis",
+  "COMMAND_ID": "run_diagnostic",
+  "EXECUTION_MODE": "exe_script_file_with_output_window",
+  "OUTPUT_WINDOW_SETTINGS": {
+    "WINDOW_TITLE": [
+      "Diagnosis: ",
+      "__OBJ_NAME__"
+    ],
+    "WINDOW_TYPE": "regular",
+    "WINDOW_POSITION": "absolute",
+    "FRACT_POSITION_LEFT": 0.66,
+    "FRACT_POSITION_TOP": 0.33,
+    "WINDOW_WIDTH": 500,
+    "WINDOW_HEIGHT": 300,
+    "TEXT_FONT": "Menlo-Regular",
+    "TEXT_SIZE": 13,
+    "TEXT_COLOR": "#002B36",
+    "BACKGROUND_COLOR": "#FDF6E3",
+    "AUTO_CLOSE_TIMEOUT": 5.0
+  }
+}
 ```
 
 **Script** (`Scripts/run_diagnostic.sh`):
@@ -974,20 +912,15 @@ Displays a notification dialog when an asynchronous task ends. Only for async mo
 | `MESSAGE` | String | Last output line | Custom message. | `"Processing finished for ${OMC_OBJ_NAME}"` (use `__OBJ_NAME__` for dynamic) |
 
 **Example**:
-```xml
-<dict>
-  <key>NAME</key>
-  <string>Process File</string>
-  <key>EXECUTION_MODE</key>
-  <string>exe_shell_script</string>
-  <key>END_NOTIFICATION</key>
-  <dict>
-    <key>TITLE</key>
-    <string>Complete!</string>
-    <key>MESSAGE</key>
-    <string>File "${OMC_OBJ_NAME}" has been optimized.</string>
-  </dict>
-</dict>
+```json
+{
+  "NAME": "Process File",
+  "EXECUTION_MODE": "exe_shell_script",
+  "END_NOTIFICATION": {
+    "TITLE": "Complete!",
+    "MESSAGE": "File \"${OMC_OBJ_NAME}\" has been optimized."
+  }
+}
 ```
 
 **Notes**:
@@ -1012,7 +945,7 @@ Shows a progress dialog parsing command output. Only for popen-based modes (e.g.
 |-----|------|---------|------------------------------|---------|
 | `TITLE` | String | `"Progress"` | Dialog title. | `"Processing Files"` |
 | `DELAY` | Real | `0.0` | Seconds to wait before showing (avoids showing UI if action is quick). | `1.0` |
-| `SUPPRESS_NON_MATCHING_TEXT` | Boolean | `false` | Hide non-matching output lines in log (determinate modes only). | `<true/>` |
+| `SUPPRESS_NON_MATCHING_TEXT` | Boolean | `false` | Hide non-matching output lines in log (determinate modes only). | `true` |
 
 
 #### 1. `DETERMINATE_STEPS` – Fixed Text Matches
@@ -1021,48 +954,36 @@ Matches fixed text in output to set progress percentages.
 | Key | Type | Default | Description & Best Practices | Example |
 |-----|------|---------|------------------------------|---------|
 | `MATCH_METHOD` | String | `"match_contains"` | `"match_exact"`, `"match_contains"`, `"match_regular_expression"`. | `"match_regular_expression"` for flexibility |
-| `COMPARE_CASE_INSENSITIVE` | Boolean | `false` | Ignore case in matches. | `<true/>` |
+| `COMPARE_CASE_INSENSITIVE` | Boolean | `false` | Ignore case in matches. | `true` |
 | `STEPS` | Array<Dict> | None | Steps array. Each dict: `STRING` (match text), `VALUE` (0-100 integer), `STATUS` (optional replacement text). | See example |
 
 **Example**:
-```xml
-<key>PROGRESS</key>
-<dict>
-  <key>DETERMINATE_STEPS</key>
-  <dict>
-    <key>MATCH_METHOD</key>
-    <string>match_contains</string>
-    <key>COMPARE_CASE_INSENSITIVE</key>
-    <false/>
-    <key>SUPPRESS_NON_MATCHING_TEXT</key>
-    <false/>
-    <key>STEPS</key>
-    <array>
-      <dict>
-        <key>STRING</key>
-        <string>Starting</string>
-        <key>VALUE</key>
-        <integer>0</integer>
-        <key>STATUS</key>
-        <string>Initializing...</string>
-      </dict>
-      <dict>
-        <key>STRING</key>
-        <string>Processing</string>
-        <key>VALUE</key>
-        <integer>50</integer>
-        <key>STATUS</key>
-        <string>Halfway done</string>
-      </dict>
-      <dict>
-        <key>STRING</key>
-        <string>Finished</string>
-        <key>VALUE</key>
-        <integer>100</integer>
-      </dict>
-    </array>
-  </dict>
-</dict>
+```json
+{
+  "PROGRESS": {
+    "DETERMINATE_STEPS": {
+      "MATCH_METHOD": "match_contains",
+      "COMPARE_CASE_INSENSITIVE": false,
+      "SUPPRESS_NON_MATCHING_TEXT": false,
+      "STEPS": [
+        {
+          "STRING": "Starting",
+          "VALUE": 0,
+          "STATUS": "Initializing..."
+        },
+        {
+          "STRING": "Processing",
+          "VALUE": 50,
+          "STATUS": "Halfway done"
+        },
+        {
+          "STRING": "Finished",
+          "VALUE": 100
+        }
+      ]
+    }
+  }
+}
 ```
 
 #### 2. `DETERMINATE_COUNTER` – Regex Counter
@@ -1075,32 +996,25 @@ Extracts numeric counter from output via regex (e.g., "Task 3 of 10") and maps t
 | `SUBSTRING_INDEX_FOR_COUNTER` | Integer | 1 | Subgroup index for current value. | `1` (first capture) |
 | `SUBSTRING_INDEX_FOR_RANGE_END` | Integer | 2 | Subgroup index for max value. | `2` |
 | `SUBSTRING_INDEX_FOR_RANGE_START` | Integer | 0 | Subgroup index for min value (optional). | Omit for 0 start |
-| `IS_COUNTDOWN` | Boolean | `false` | Treat as decreasing counter (end=0). | `<true/>` for timers |
+| `IS_COUNTDOWN` | Boolean | `false` | Treat as decreasing counter (end=0). | `true` for timers |
 | `RANGE_START` | Real | `0` | Progress min (ignored if subgroups used). | `0` |
 | `RANGE_END` | Real | `100` | Progress max (ignored if subgroups used). | `100` |
 
 **Example**:
-```xml
-<key>PROGRESS</key>
-<dict>
-  <key>DETERMINATE_COUNTER</key>
-  <dict>
-    <key>REGULAR_EXPRESSION_MATCH</key>
-    <string>Task (.+) of (.+)</string>
-    <key>STATUS</key>
-    <string>Task $1 of $2 complete</string>
-    <key>SUBSTRING_INDEX_FOR_COUNTER</key>
-    <integer>1</integer>
-    <key>SUBSTRING_INDEX_FOR_RANGE_END</key>
-    <integer>2</integer>
-    <key>IS_COUNTDOWN</key>
-    <false/>
-    <key>RANGE_START</key>
-    <real>0</real>
-    <key>RANGE_END</key>
-    <real>100</real>
-  </dict>
-</dict>
+```json
+{
+  "PROGRESS": {
+    "DETERMINATE_COUNTER": {
+      "REGULAR_EXPRESSION_MATCH": "Task (.+) of (.+)",
+      "STATUS": "Task $1 of $2 complete",
+      "SUBSTRING_INDEX_FOR_COUNTER": 1,
+      "SUBSTRING_INDEX_FOR_RANGE_END": 2,
+      "IS_COUNTDOWN": false,
+      "RANGE_START": 0.0,
+      "RANGE_END": 100.0
+    }
+  }
+}
 ```
 
 **Notes**:
@@ -1116,14 +1030,13 @@ Extracts numeric counter from output via regex (e.g., "Task 3 of 10") and maps t
 - Shows last output line as status.
 
 **Example (Indeterminate)**:
-```xml
-<key>PROGRESS</key>
-<dict>
-  <key>TITLE</key>
-  <string>Task in progress</string>
-  <key>DELAY</key>
-  <real>2.0</real>
-</dict>
+```json
+{
+  "PROGRESS": {
+    "TITLE": "Task in progress",
+    "DELAY": 2.0
+  }
+}
 ```
 
 ---
@@ -1156,46 +1069,40 @@ Prompts **before** command runs. Value available via `$OMC_DLG_INPUT_TEXT`.
 **Examples**:
 
 **Text Input**:
-```xml
-<key>INPUT_DIALOG</key>
-<dict>
-  <key>INPUT_TYPE</key>
-  <string>input_clear_text</string>
-  <key>MESSAGE</key>
-  <string>Please enter a name:</string>
-  <key>DEFAULT</key>
-  <string>__OBJ_NAME__</string>
-</dict>
+```json
+{
+  "INPUT_DIALOG": {
+    "INPUT_TYPE": "input_clear_text",
+    "MESSAGE": "Please enter a name:",
+    "DEFAULT": "__OBJ_NAME__"
+  }
+}
 ```
 
 **Password**:
-```xml
-<key>INPUT_DIALOG</key>
-<dict>
-  <key>INPUT_TYPE</key>
-  <string>input_password_text</string>
-  <key>MESSAGE</key>
-  <string>Enter password:</string>
-</dict>
+```json
+{
+  "INPUT_DIALOG": {
+    "INPUT_TYPE": "input_password_text",
+    "MESSAGE": "Enter password:"
+  }
+}
 ```
 
 **Popup Menu**:
-```xml
-<key>INPUT_DIALOG</key>
-<dict>
-  <key>INPUT_TYPE</key>
-  <string>input_popup_menu</string>
-  <key>MESSAGE</key>
-  <string>Select option:</string>
-  <key>INPUT_MENU</key>
-  <array>
-    <string>Low</string>
-    <string>Medium</string>
-    <string>High</string>
-  </array>
-  <key>DEFAULT</key>
-  <string>Medium</string>
-</dict>
+```json
+{
+  "INPUT_DIALOG": {
+    "INPUT_TYPE": "input_popup_menu",
+    "MESSAGE": "Select option:",
+    "INPUT_MENU": [
+      "Low",
+      "Medium",
+      "High"
+    ],
+    "DEFAULT": "Medium"
+  }
+}
 ```
 
 **Notes**:
@@ -1226,34 +1133,26 @@ Controls how multiple selected objects (files/folders) are handled. Defaults to 
 | `SUFFIX` | String | `""` | Text after each path (e.g., `"`). | `"` |
 | `SEPARATOR` | String | `""` | Text between paths (e.g., space or `\n`). | `" "` for space-separated. |
 | `SORT_METHOD` | String | `"sort_none"` | `"sort_none"` or `"sort_by_name"`. | `"sort_by_name"` for ordered input. |
-| `SORT_OPTIONS` | Dict | `{}` | Sub-keys for sorting (if `SORT_METHOD` != none): `SORT_ASCENDING` (bool, default `true`), `COMPARE_CASE_INSENSITIVE` (bool, default `false`), `COMPARE_NONLITERAL` (bool, default `false`), `COMPARE_LOCALIZED` (bool, default `false`), `COMPARE_NUMERICAL` (bool, default `false`). | `{ "SORT_ASCENDING": <true/>, "COMPARE_CASE_INSENSITIVE": <true/> }` for Finder-like sort. |
+| `SORT_OPTIONS` | Dict | `{}` | Sub-keys for sorting (if `SORT_METHOD` != none): `SORT_ASCENDING` (bool, default `true`), `COMPARE_CASE_INSENSITIVE` (bool, default `false`), `COMPARE_NONLITERAL` (bool, default `false`), `COMPARE_LOCALIZED` (bool, default `false`), `COMPARE_NUMERICAL` (bool, default `false`). | `{ "SORT_ASCENDING": true, "COMPARE_CASE_INSENSITIVE": true }` for Finder-like sort. |
 
 **Example** (Batch quote and space-separate paths):
-```xml
-<key>MULTIPLE_OBJECT_SETTINGS</key>
-<dict>
-  <key>PROCESSING_MODE</key>
-  <string>proc_together</string>
-  <key>PREFIX</key>
-  <string>"</string>
-  <key>SUFFIX</key>
-  <string>"</string>
-  <key>SEPARATOR</key>
-  <string> </string>
-  <key>SORT_METHOD</key>
-  <string>sort_by_name</string>
-  <key>SORT_OPTIONS</key>
-  <dict>
-    <key>SORT_ASCENDING</key>
-    <true/>
-    <key>COMPARE_CASE_INSENSITIVE</key>
-    <true/>
-  </dict>
-</dict>
-<key>COMMAND</key>
-<array>
-  <string>ls -1</string>
-</array>
+```json
+{
+  "MULTIPLE_OBJECT_SETTINGS": {
+    "PROCESSING_MODE": "proc_together",
+    "PREFIX": "\"",
+    "SUFFIX": "\"",
+    "SEPARATOR": " ",
+    "SORT_METHOD": "sort_by_name",
+    "SORT_OPTIONS": {
+      "SORT_ASCENDING": true,
+      "COMPARE_CASE_INSENSITIVE": true
+    }
+  },
+  "COMMAND": [
+    "ls -1"
+  ]
+}
 ```
 
 **Notes**: Paths compose as `<PREFIX>path1<SUFFIX><SEPARATOR><PREFIX>path2<SUFFIX>`. Use with `act_file` for selections.
@@ -1272,19 +1171,17 @@ Pipes context (e.g., text) to command stdin. Array of strings/special words (no 
 - `TEXT_REPLACE_OPTION` (String): `"txt_replace_none"` (default), `"txt_replace_cr_with_lf"`, etc., for line endings.
 
 **Example** (Grep selected text):
-```xml
-<key>STANDARD_INPUT_PIPE</key>
-<array>
-  <string>__OBJ_TEXT__</string>
-</array>
-<key>TEXT_REPLACE_OPTION</key>
-<string>txt_replace_cr_with_lf</string>
-<key>COMMAND</key>
-<array>
-  <string>grep 'hello'</string>
-</array>
-<key>EXECUTION_MODE</key>
-<string>exe_shell_script_with_output_window</string>
+```json
+{
+  "STANDARD_INPUT_PIPE": [
+    "__OBJ_TEXT__"
+  ],
+  "TEXT_REPLACE_OPTION": "txt_replace_cr_with_lf",
+  "COMMAND": [
+    "grep 'hello'"
+  ],
+  "EXECUTION_MODE": "exe_shell_script_with_output_window"
+}
 ```
 
 **Notes**: Avoids shell escaping; ideal for large/sensitive data. Command tool must read stdin.
@@ -1300,18 +1197,17 @@ Overrides default shell (`/bin/sh -c <command>`) for popen modes like `exe_shell
 | `POPEN_SHELL` | Array<String> | `["/bin/sh", "-c"]` | Shell path + flags (command appended by the Command Engine). | `["/bin/zsh", "-c"]` for zsh. |
 
 **Example** (Use tcsh):
-```xml
-<key>POPEN_SHELL</key>
-<array>
-  <string>/bin/tcsh</string>
-  <string>-c</string>
-</array>
-<key>COMMAND</key>
-<array>
-  <string>env</string>
-</array>
-<key>EXECUTION_MODE</key>
-<string>exe_shell_script_with_output_window</string>
+```json
+{
+  "POPEN_SHELL": [
+    "/bin/tcsh",
+    "-c"
+  ],
+  "COMMAND": [
+    "env"
+  ],
+  "EXECUTION_MODE": "exe_shell_script_with_output_window"
+}
 ```
 
 **Notes**: Useful for shells with better features (e.g., zsh arrays). Test for compatibility.
@@ -1327,9 +1223,10 @@ Unconditionally chains to another command on success (no cancel).
 | `NEXT_COMMAND_ID` | String | None | ID of next command (overridden by dynamic `omc_next_command`). |
 
 **Example**:
-```xml
-<key>NEXT_COMMAND_ID</key>
-<string>post.process</string>
+```json
+{
+  "NEXT_COMMAND_ID": "post.process"
+}
 ```
 
 **Notes**: Use for fixed sequences; dynamic tool takes precedence. No env var export to next. To chain to the applet's **main command**, use `<NAME>.main`, bare `main`, or the legacy `top!` — all resolve to the main command whether it was declared with no `COMMAND_ID` or with an explicit `<NAME>.main` / `main` id.
@@ -1338,20 +1235,20 @@ Unconditionally chains to another command on success (no cancel).
 
 ### `PASTE_AFTER_EXECUTION` - Paste the Result into the Front App
 
-After the command ends successfully, the Command Engine presses Command-V for the user, so whatever the command put on the clipboard is pasted into the app in front. It was made for text selections: a command that transforms the selected text copies its result to the clipboard, and the paste replaces the selection.
+macOS only (on Linux nothing is pasted). After the command ends successfully, the Command Engine presses Command-V for the user, so whatever the command put on the clipboard is pasted into the app in front. It was made for text selections: a command that transforms the selected text copies its result to the clipboard, and the paste replaces the selection.
 
 | Key | Type | Default | Description & Best Practices |
 |-----|------|---------|------------------------------|
 | `PASTE_AFTER_EXECUTION` | Boolean | `false` | Press Command-V 50 ms after the command ends without an error. |
 
 **Example**:
-```xml
-<key>COMMAND</key>
-<array>
-  <string>/usr/bin/printf '%s' __OBJ_TEXT__ | /usr/bin/tr a-z A-Z | /usr/bin/pbcopy</string>
-</array>
-<key>PASTE_AFTER_EXECUTION</key>
-<true/>
+```json
+{
+  "COMMAND": [
+    "/usr/bin/printf '%s' __OBJ_TEXT__ | /usr/bin/tr a-z A-Z | /usr/bin/pbcopy"
+  ],
+  "PASTE_AFTER_EXECUTION": true
+}
 ```
 
 **Notes**:
@@ -1371,14 +1268,14 @@ Escapes inserted objects (paths/text) for safe execution. Applies only to inline
 | `ESCAPE_SPECIAL_CHARS` | String | `"esc_with_backslash"` | Options: `"esc_none"`, `"esc_with_backslash"` (backslash spaces/LF/CR), `"esc_with_percent"` (URL), `"esc_with_percent_all"` (full URL), `"esc_for_applescript"` (AS quotes), `"esc_wrap_with_single_quotes_for_shell"` (quoted shell). | `"esc_wrap_with_single_quotes_for_shell"` for complex paths. |
 
 **Example** (Shell-quoted):
-```xml
-<key>ESCAPE_SPECIAL_CHARS</key>
-<string>esc_wrap_with_single_quotes_for_shell</string>
-<key>COMMAND</key>
-<array>
-  <string>ls</string>
-  <string>__OBJ_PATH__</string>
-</array>
+```json
+{
+  "ESCAPE_SPECIAL_CHARS": "esc_wrap_with_single_quotes_for_shell",
+  "COMMAND": [
+    "ls",
+    "__OBJ_PATH__"
+  ]
+}
 ```
 
 **Notes**: `"esc_with_backslash"` default for inline paths/text objects. Avoid with quoted inserts. Use `"esc_for_applescript"` for AppleScript modes.
@@ -1412,15 +1309,12 @@ These fire once for the entire application, regardless of how many windows are o
 
 **Example** — detect when the app returns from background:
 
-```xml
-<dict>
-    <key>COMMAND_ID</key>
-    <string>app.did.activate</string>
-    <key>EXECUTION_MODE</key>
-    <string>exe_script_file</string>
-    <key>NAME</key>
-    <string>MyApp</string>
-</dict>
+```json
+{
+  "COMMAND_ID": "app.did.activate",
+  "EXECUTION_MODE": "exe_script_file",
+  "NAME": "MyApp"
+}
 ```
 
 > **Note**: App-level events have no window context. For per-window activation handling, use `WINDOW_DID_ACTIVATE_SUBCOMMAND_ID` instead.
@@ -1436,18 +1330,15 @@ These fire per-window and run in the window's command context (with access to th
 
 **Example** — refresh file lists when switching back to a window:
 
-```xml
-<key>ACTIONUI_WINDOW</key>
-<dict>
-    <key>JSON_NAME</key>
-    <string>Editor</string>
-    <key>IS_BLOCKING</key>
-    <false/>
-    <key>INIT_SUBCOMMAND_ID</key>
-    <string>myapp.editor.init</string>
-    <key>WINDOW_DID_ACTIVATE_SUBCOMMAND_ID</key>
-    <string>myapp.editor.activated</string>
-</dict>
+```json
+{
+  "ACTIONUI_WINDOW": {
+    "JSON_NAME": "Editor",
+    "IS_BLOCKING": false,
+    "INIT_SUBCOMMAND_ID": "myapp.editor.init",
+    "WINDOW_DID_ACTIVATE_SUBCOMMAND_ID": "myapp.editor.activated"
+  }
+}
 ```
 
 Window-level events are especially useful in multi-window apps where each window edits a different document. Each window's activation callback runs in its own context, so `OMC_ACTIONUI_WINDOW_UUID` correctly identifies which window was activated.
@@ -1460,8 +1351,8 @@ The Command Workshop project includes additional help files in the same director
 
 | File | Description |
 |------|-------------|
-| [`omc_controls_user_defined_runtime_attributes.md`](omc_controls_user_defined_runtime_attributes.md) | The user-defined runtime attributes of the old nib controls, kept for converting applets made before 6.0. |
 | [`plister--help.md`](plister--help.md) | Help for `plister`, a tool for reading and writing property lists. |
+| [`command_workshop_on_linux.md`](command_workshop_on_linux.md) | What differs on Linux: supported systems, installation, the bundle layout, keys and tools that behave differently, file manager services, AppletBuilder. |
 | [`defaults--help.md`](defaults--help.md) | Help for `defaults`, an applet's own settings on macOS and Linux, kept out of the user's settings under test. |
 | [`open--help.md`](open--help.md) | Help for `open`, opening files, folders, URLs and applications, and showing files in the file manager, on macOS and Linux. |
 | [`pasteboard--help.md`](pasteboard--help.md) | Help for `pasteboard`, a command-line interface to the macOS pasteboard (clipboard). |

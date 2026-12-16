@@ -6,7 +6,7 @@ flavors: [claude, capable, lite]
 
 ## What is Command Workshop
 
-Command Workshop (formerly OMC) is a macOS low-code app builder engine. Command Workshop **applets** are GUI `.app` bundles, with optional macOS Services menu items. Each applet combines a declarative command manifest (`Command.json`) with shell scripts, Python scripts, or AppleScript files that implement the actions.
+Command Workshop (formerly OMC) is a low-code app builder engine for macOS and Linux. Command Workshop **applets** are GUI `.app` bundles, with optional Services menu items (the macOS Services menu; file manager menus on Linux). Each applet combines a declarative command manifest (`Command.json`) with shell scripts, Python scripts, or AppleScript files that implement the actions.
 
 The Command Engine (`Command.framework`) handles app runtime, input routing, UI presentation, and script execution. A developer writes only the application-specific logic.
 
@@ -21,6 +21,9 @@ MyApp.app/
 │   │   └── Command.framework       ← OMC engine (copied from AppletBuilder template)
 │   ├── MacOS/
 │   │   └── MyApp                    ← executable (renamed copy of OMC binary)
+│   ├── Linux/                       ← on Linux, in place of MacOS/
+│   │   ├── MyApp                    ← executable
+│   │   └── install-applet.sh        ← adds the applet to the desktop, installs packages it needs
 │   ├── Resources/
 │   │   ├── Base.lproj/
 │   │   │   ├── MainMenu.json        ← optional menu bar additions (the standard bar is built in code)
@@ -32,6 +35,17 @@ MyApp.app/
 │   │   └── Command.json             ← command definitions (legacy applets: Command.plist)
 │   └── Info.plist
 ```
+
+## On Linux
+
+The same applet resources (`Command.json`, scripts, ActionUI JSON) run on Linux. A built bundle serves one system: its engine and executable (`Contents/MacOS` or `Contents/Linux`) come from the AppletBuilder that built it, so to move an applet, build it on the other system with Force Update Binaries on. What differs, in short:
+
+- `.sh` and shell commands run with bash in POSIX mode; AppleScript and JavaScript for Automation are macOS only.
+- macOS-only keys and tools: `exe_applescript`, `PASTE_AFTER_EXECUTION`, the Finder-window activation modes, `ACTIVATE_ONLY_IN` / `NEVER_ACTIVATE_IN`, window position keys, the `alert` and `notify` tools; `REQUIRED_MAC_OS_*` is ignored.
+- Use `$OMC_APP_DATA_PATH` and the engine's `defaults`, `open` and `pasteboard` tools, never `~/Library/...` paths or macOS commands, and one script serves both systems.
+- The icon is an `.svg` or `.png`; the bundle is not signed.
+
+Full details: `docs/command_workshop_on_linux.md`.
 
 ## Command.json
 

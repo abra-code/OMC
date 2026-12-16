@@ -135,7 +135,7 @@ To chain back to the applet's **main command**, target it by `<NAME>.main` (e.g.
 
 | Tool | Purpose | Typical call |
 |------|---------|--------------|
-| `alert` | Modal alert; choice returned via **exit code** (0=OK, 1=Cancel) | `alert --level caution --ok "Go" --cancel "Cancel" "Sure?"` |
+| `alert` | (macOS only) Modal alert; choice returned via **exit code** (0=OK, 1=Cancel) | `alert --level caution --ok "Go" --cancel "Cancel" "Sure?"` |
 | `pasteboard` | Cross-script key-value store; prefix keys with app name + window UUID | `pasteboard my_key set "v"` / `pasteboard my_key get` |
-| `notify` | macOS notification | `notify --title "MyApp" "Done."` |
+| `notify` | macOS notification (macOS only) | `notify --title "MyApp" "Done."` |
 | `plister` | Plist read/write (for complex edits: `plutil -convert json` → edit → `xml1`) | `plister get value "$plist" /COMMAND_LIST/0/NAME` |

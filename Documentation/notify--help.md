@@ -1,5 +1,7 @@
 ./notify --help
 
+macOS only: Linux applets have no `notify` tool ([command_workshop_on_linux.md](command_workshop_on_linux.md)).
+
 ```
 NAME
 	notify - send user notification

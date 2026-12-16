@@ -1,0 +1,133 @@
+# Command Workshop on Linux
+
+Command Workshop (formerly OMC) 6.0 runs applets on Linux as well as on macOS. An applet's commands, scripts and ActionUI JSON windows are the same files on both systems; this guide lists what is different on Linux: the systems it runs on, installation, the applet bundle, the command keys and tools that behave differently, file manager services, AppletBuilder, and testing.
+
+## Supported systems
+
+- **Distributions:** Debian 13, Ubuntu 26.04 and Fedora 45, or newer. Releases are built on Debian 13 (glibc 2.41) and checked on all three.
+- **Desktop:** GTK 4.18 and libadwaita 1.7 (GNOME 48) or newer; the packages bring them. Windows are GTK 4 and libadwaita windows. KDE Plasma and Xfce run applets too, and their file managers get Services menus (see below).
+- **Architectures:** x86_64 and aarch64.
+
+## Installation
+
+The release has, for each architecture:
+
+| File | What it is |
+|---|---|
+| `AppletBuilder-<version>-linux-<arch>.tar.gz` | AppletBuilder.app and its `install.sh` |
+| `command-engine` (.deb, .rpm) | the system libraries every applet needs |
+| `command-engine-swift-<runtime version>` (.deb, .rpm) | the Swift runtime libraries the engine loads |
+| `command-engine-files-nautilus`, `-thunar`, `-dolphin` (.deb) | Services menus for GNOME Files, Thunar and Dolphin |
+
+Unpack the AppletBuilder archive and run `./install.sh`. It installs `command-engine` and the Swift runtime package with apt or dnf when they are missing or older (asking for an administrator password), copies AppletBuilder.app to `~/Applications`, and adds it to the desktop's app list. Options: `--to <folder>`, `--no-register`, `--yes`, `--packages <folder>`.
+
+The file manager packages are installed separately, with `sudo apt install ./command-engine-files-nautilus_<version>-1_<arch>.deb` (or `-thunar`, `-dolphin`); restart the file manager afterward (`nautilus -q`, `thunar -q`). They are made for Debian and Ubuntu only.
+
+### Installing an applet
+
+Every applet carries `Contents/Linux/install-applet.sh`:
+
+```sh
+MyApplet.app/Contents/Linux/install-applet.sh --check              # what is missing
+MyApplet.app/Contents/Linux/install-applet.sh --install-packages   # install the system packages it needs
+MyApplet.app/Contents/Linux/install-applet.sh --register           # add it to the desktop's app list
+MyApplet.app/Contents/Linux/install-applet.sh --unregister
+```
+
+`--register` writes a desktop entry (`~/.local/share/applications/<CFBundleIdentifier>.desktop`), installs the applet's icon, lists its file services for the file manager plug-ins, and gives the applet folder its icon. At first launch an applet that is not on the app list asks whether to add it (Add, Not Now, Never); its own menu has Add to Desktop and Remove from Desktop.
+
+An applet that uses a WebView or a Map needs WebKitGTK or libshumate. AppletBuilder writes these needs into the Info.plist key `CommandEngineLinuxRequires` at each build, and `--install-packages` installs them.
+
+## The applet bundle
+
+The bundle has the macOS layout, with the executable in `Contents/Linux` instead of `Contents/MacOS`:
+
+```
+MyApplet.app/
+  Contents/
+    Info.plist                     XML, never binary
+    Linux/MyApplet                 the executable (CFBundleExecutable, the bundle's name)
+    Linux/install-applet.sh
+    Frameworks/Command.framework/  the engine, with its tools in Support/
+    Resources/                     Command.json, scripts, ActionUI JSON, Credits.md, the icon
+    Library/                       embedded Python, Python packages (optional)
+```
+
+- **Icon:** `CFBundleIconFile` names an `.svg` or a `.png` (at most 512 pixels) in `Resources`; `.icns` is not used. AppletBuilder writes one from the applet's icon at each build, on macOS as well.
+- **No signing:** a Linux applet is not code signed, notarized or thinned.
+- **One system per bundle:** the engine in `Frameworks` is built for one system. To move an applet between macOS and Linux, copy the bundle and build it with AppletBuilder on the other system with **Force Update Binaries** turned on, which puts in that system's engine and executable. Commands, scripts and windows need no change unless they use a macOS-only feature listed below.
+- **Embedded Python** is a Linux build, in `Contents/Library/Python`, as on macOS.
+
+## Commands and scripts
+
+### Scripts and the shell
+
+- Shell commands and `.sh` files run with `/bin/bash` started as `sh` (POSIX mode); on macOS `/bin/sh` is a different shell. Write portable POSIX shell, or name the shell with the file's extension.
+- Script files run by extension: `.sh` (bash), `.bash`, `.zsh`, `.dash`, `.csh`, `.tcsh` (each needs its shell installed), `.pl` (`/usr/bin/perl`), `.rb` (`/usr/bin/ruby`), `.py` (the applet's embedded Python, else `/usr/local/bin/python3`, else `/usr/bin/python3`).
+- AppleScript (`.applescript`, `.scpt`, `exe_applescript`) and JavaScript for Automation (`.js`, `.mjs`) are macOS only.
+
+### Keys that behave differently
+
+| Key or value | On Linux |
+|---|---|
+| `EXECUTION_MODE` `exe_applescript`, `exe_applescript_with_output_window` | not run; the engine logs that the system has no AppleScript |
+| `EXECUTION_MODE` `exe_terminal`, `exe_iterm` | the command runs in the first terminal found: `xdg-terminal-exec`, `x-terminal-emulator`, `gnome-terminal`, `ptyxis`, `kgx`, `konsole`, `xfce4-terminal`, `xterm`; the terminal options (new window, bring to front, iTerm's shell) are ignored |
+| `ACTIVATION_MODE` `act_finder_window` and the `*_not_finder_window` modes | there is no Finder window context: `act_finder_window` never activates, the others exclude nothing |
+| `ACTIVATE_ONLY_IN`, `NEVER_ACTIVATE_IN` | the front application is the applet itself or unknown, so these cannot select other applications |
+| `REQUIRED_MAC_OS_MIN_VERSION`, `REQUIRED_MAC_OS_MAX_VERSION` | ignored |
+| `PASTE_AFTER_EXECUTION` | nothing is pasted (Wayland lets no app send keystrokes to another); the engine logs it |
+| `REFRESH_PATH` | ignored |
+| `END_NOTIFICATION` | shown as an alert |
+| Window position keys (`WINDOW_POSITION`, `ABSOLUTE_POSITION_*`, `FRACT_POSITION_*`) | the desktop places windows |
+
+### Paths and variables
+
+- `OMC_APP_DATA_PATH` is `$XDG_DATA_HOME/<CFBundleName>`, else `~/.local/share/<CFBundleName>` (on macOS `~/Library/Application Support/<CFBundleName>`). The engine does not create it.
+- `OMC_FRONT_PROCESS_ID` and `OMC_FRONT_APPLICATION_NAME` name the applet itself or are empty.
+- Use the variables, never a hard-coded `~/Library/...` path, and the engine's tools below instead of macOS commands, and one script serves both systems.
+
+## Windows, menus and dialogs
+
+- **ActionUI JSON windows** look and behave like GNOME windows. The ActionUI JSON Guide marks the elements and properties that differ or are absent on Linux; SF Symbols names are drawn with matching Material Symbols. The Chat window is not available on Linux.
+- **Menus:** the applet's menu is in each window's header bar: New, Open, Open Recent, the items of the applet's `MainMenu.json` (its Commands menu among them), Add to Desktop or Remove from Desktop, About, Quit. There is no menu bar status item and no Dock menu. Ctrl takes the place of Command in shortcuts.
+- **Alerts** are libadwaita dialogs: Enter is the default button, Escape the cancel button.
+- **Open and save panels** are the desktop's file chooser. A save panel adds no extension to the name, and a choice of files and folders returns files only.
+- **Application events:** `app.will.launch`, `app.did.launch` and `app.will.terminate` arrive as on macOS; `app.did.activate` and `app.did.deactivate` do not.
+- **One instance:** a second launch of an applet whose `CFBundleIdentifier` is a valid reverse-DNS name hands its files to the running one.
+
+## Tools
+
+The engine's tools in `$OMC_OMC_SUPPORT_PATH`:
+
+| Tool | On Linux |
+|---|---|
+| `omc_dialog_control`, `omc_next_command`, `plister`, `b64`, `filt`, `loco` | as on macOS, except: `omc_dialog_control`'s `omc_invoke` is macOS only, and `omc_move` on a window does nothing |
+| `defaults` | an applet's own settings, kept as JSON files in `~/.config` ([defaults--help.md](defaults--help.md)) |
+| `open` | opens files, folders and applications with the desktop's defaults ([open--help.md](open--help.md)) |
+| `pasteboard` | named pasteboards only; the general (clipboard) and find pasteboards are macOS only ([pasteboard--help.md](pasteboard--help.md)) |
+| `alert`, `notify` | macOS only |
+
+## File manager services
+
+An applet's file services (its `NSServices` entries that take files, as AppletBuilder's Services pane writes them) appear in the file manager's context menu, in a **Services** submenu, when the plug-in package for that file manager is installed and the applet is on the desktop's app list:
+
+- GNOME Files (Nautilus 43 or newer), Thunar 4.16 or newer, and Dolphin (KDE Frameworks 6).
+- A service shows for the kinds of files its `NSSendFileTypes` name (folders, images, any file, ...); a text service is a macOS Services menu item only.
+- Selecting one applet bundle adds **Launch <Name>**.
+- The file manager runs `<applet> --command-service <command id> <files>`; the applet runs the service only if its Info.plist declares it.
+
+The [services reference](omc_services_reference.md) describes the `NSServices` entries.
+
+## AppletBuilder on Linux
+
+AppletBuilder is the same application, with its embedded Python built for Linux. What differs:
+
+- **Build** skips signing, notarization, quarantine removal and thinning; it writes the icon as an SVG or a PNG, the Info.plist as XML, and `CommandEngineLinuxRequires`. The Build & Run pane has **Add To Desktop** in place of the signing rows; Min macOS is not shown.
+- **Open** uses a folder chooser: choose the `.app` folder.
+- **External editor:** the default is the system's default application for the file.
+- The `appletbuilder` command-line tool (`Contents/Resources/Agents/appletbuilder`) works the same; `build --thin` is skipped.
+
+## Testing
+
+- `omctest` runs handler tests with bash ([omctest_guide.md](omctest_guide.md)).
+- `omcitest` drives a running applet through the engine's test surface, which only a debug build of the engine has; a release engine refuses the test launch ([omcitest_guide.md](omcitest_guide.md)).

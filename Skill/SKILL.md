@@ -1,7 +1,7 @@
 ---
 name: omc
 description: >
-  Create, edit, debug, rebuild, or codesign Command Workshop (formerly OMC) applets for macOS. Use when the user asks to build/rebuild or codesign an applet, add a command, write an action script, configure Command.json (or a legacy Command.plist), use omc_dialog_control, chain commands, or work with AppletBuilder (incl. the appletbuilder CLI / Build & Run). For ActionUI JSON UI design, also activate the actionui skill.
+  Create, edit, debug, rebuild, or codesign Command Workshop (formerly OMC) applets for macOS and Linux. Use when the user asks to build/rebuild or codesign an applet, add a command, write an action script, configure Command.json (or a legacy Command.plist), use omc_dialog_control, chain commands, or work with AppletBuilder (incl. the appletbuilder CLI / Build & Run). For ActionUI JSON UI design, also activate the actionui skill.
 version: "1.0"
 ---
 
@@ -10,7 +10,7 @@ version: "1.0"
 
 ## What is Command Workshop
 
-Command Workshop (formerly OMC) is a macOS low-code app builder engine. Command Workshop **applets** are GUI `.app` bundles, with optional macOS Services menu items. Each applet combines a declarative command manifest (`Command.json`) with shell scripts, Python scripts, or AppleScript files that implement the actions.
+Command Workshop (formerly OMC) is a low-code app builder engine for macOS and Linux. Command Workshop **applets** are GUI `.app` bundles, with optional Services menu items (the macOS Services menu; file manager menus on Linux). Each applet combines a declarative command manifest (`Command.json`) with shell scripts, Python scripts, or AppleScript files that implement the actions.
 
 The Command Engine (`Command.framework`) handles app runtime, input routing, UI presentation, and script execution. A developer writes only the application-specific logic.
 
@@ -25,6 +25,9 @@ MyApp.app/
 │   │   └── Command.framework       ← OMC engine (copied from AppletBuilder template)
 │   ├── MacOS/
 │   │   └── MyApp                    ← executable (renamed copy of OMC binary)
+│   ├── Linux/                       ← on Linux, in place of MacOS/
+│   │   ├── MyApp                    ← executable
+│   │   └── install-applet.sh        ← adds the applet to the desktop, installs packages it needs
 │   ├── Resources/
 │   │   ├── Base.lproj/
 │   │   │   ├── MainMenu.json        ← optional menu bar additions (the standard bar is built in code)
@@ -36,6 +39,17 @@ MyApp.app/
 │   │   └── Command.json             ← command definitions (legacy applets: Command.plist)
 │   └── Info.plist
 ```
+
+## On Linux
+
+The same applet resources (`Command.json`, scripts, ActionUI JSON) run on Linux. A built bundle serves one system: its engine and executable (`Contents/MacOS` or `Contents/Linux`) come from the AppletBuilder that built it, so to move an applet, build it on the other system with Force Update Binaries on. What differs, in short:
+
+- `.sh` and shell commands run with bash in POSIX mode; AppleScript and JavaScript for Automation are macOS only.
+- macOS-only keys and tools: `exe_applescript`, `PASTE_AFTER_EXECUTION`, the Finder-window activation modes, `ACTIVATE_ONLY_IN` / `NEVER_ACTIVATE_IN`, window position keys, the `alert` and `notify` tools; `REQUIRED_MAC_OS_*` is ignored.
+- Use `$OMC_APP_DATA_PATH` and the engine's `defaults`, `open` and `pasteboard` tools, never `~/Library/...` paths or macOS commands, and one script serves both systems.
+- The icon is an `.svg` or `.png`; the bundle is not signed.
+
+Full details: `docs/command_workshop_on_linux.md`.
 
 ## Command.json
 
@@ -224,9 +238,9 @@ To chain back to the applet's **main command**, target it by `<NAME>.main` (e.g.
 
 | Tool | Purpose | Typical call |
 |------|---------|--------------|
-| `alert` | Modal alert; choice returned via **exit code** (0=OK, 1=Cancel) | `alert --level caution --ok "Go" --cancel "Cancel" "Sure?"` |
+| `alert` | (macOS only) Modal alert; choice returned via **exit code** (0=OK, 1=Cancel) | `alert --level caution --ok "Go" --cancel "Cancel" "Sure?"` |
 | `pasteboard` | Cross-script key-value store; prefix keys with app name + window UUID | `pasteboard my_key set "v"` / `pasteboard my_key get` |
-| `notify` | macOS notification | `notify --title "MyApp" "Done."` |
+| `notify` | macOS notification (macOS only) | `notify --title "MyApp" "Done."` |
 | `plister` | Plist read/write (for complex edits: `plutil -convert json` → edit → `xml1`) | `plister get value "$plist" /COMMAND_LIST/0/NAME` |
 
 
@@ -243,6 +257,8 @@ of these bites or when behavior can't be explained from the code.
    `mapfile`, `declare -A`, and `${var,,}` are fatal parse errors that kill
    the script mid-file with no UI feedback. **Validate with `sh -n`, never
    `bash -n`** — `bash -n` passes scripts that die under the Command Engine.
+   On Linux the engine runs `.sh` with bash 5 in POSIX mode; a script that
+   passes `sh -n` on macOS runs on both systems.
 2. **Window init code goes in `INIT_SUBCOMMAND_ID`** (runs before the window
    appears). A non-blocking window's main command script runs at an
    unpredictable time — keep it `exit 0`.
@@ -414,7 +430,7 @@ source "${OMC_APP_BUNDLE_PATH}/Contents/Resources/Scripts/lib.myapp.sh"
 
 ### NIB Dialogs (removed in 6.0)
 
-Nib (Interface Builder) dialogs predate ActionUI and no longer run: since 6.0 the engine refuses a `NIB_DIALOG` command with an alert, and an applet's `MainMenu.nib` is ignored. An existing NIB applet has to be converted before it works with a 6.0 engine; that port is an agent-doable job with its own guide, `docs/nib_to_actionui_migration.md`. `docs/Nib-Guide.md` and `docs/omc_controls_user_defined_runtime_attributes.md` describe the old format for that purpose only.
+Nib (Interface Builder) dialogs predate ActionUI and no longer run: since 6.0 the engine refuses a `NIB_DIALOG` command with an alert, and an applet's `MainMenu.nib` is ignored. An existing NIB applet has to be converted before it works with a 6.0 engine; that port is an agent-doable job with its own guide, `docs/nib_to_actionui_migration.md`. Its appendix describes the old format for that purpose.
 
 
 
@@ -901,6 +917,7 @@ Full Command Workshop reference is in the `docs/` folder (also bundled in `Apple
 | `docs/building_omc_applet.md` | Step-by-step applet creation guide with all details |
 | `docs/omc_applet_catalog.md` | **Before building a new applet**: a classified inventory of every working applet in the collection - which one to clone for a batch converter, document editor, inspector, query builder, pipeline, or local-AI app, which are NIB-based (they need converting to run on 6.0), and where to find each UI technique |
 | `docs/appletbuilder_user_guide.md` | UI navigation reference for the AppletBuilder GUI app (for human users) |
+| `docs/command_workshop_on_linux.md` | **Linux**: supported systems, installation, bundle layout (`Contents/Linux`), keys and tools that differ, file manager services |
 | `docs/omc_command_reference.md` | Complete `Command.json` key reference (the same keys in a legacy `Command.plist`) — all execution modes, dialog keys, output window settings, progress dialogs, input dialogs, services |
 | `docs/omc_runtime_context_reference.md` | Every `$OMC_*` environment variable and `__SPECIAL_WORD__` substitution |
 | `docs/omctest_guide.md` | **Writing tests**: the `Tests/` layout, the full helper API (driving the window, dispatching handlers, asserting on the virtual window), which `omc_dialog_control` verbs replay, the seam contract for binaries the harness cannot intercept, and how to write checks that can actually fail |
@@ -914,10 +931,8 @@ Full Command Workshop reference is in the `docs/` folder (also bundled in `Apple
 | `docs/pasteboard--help.md` | `pasteboard` tool reference |
 | `docs/notify--help.md` | `notify` tool reference |
 | `docs/plister--help.md` | `plister` plist tool reference |
-| `docs/omc_services_reference.md` | macOS Services integration via `NSServices` in `Info.plist` |
-| `docs/Nib-Guide.md` | The old nib dialog format (removed in 6.0), kept for converting applets |
+| `docs/omc_services_reference.md` | Services via `NSServices` in `Info.plist`: the macOS Services menu, and file manager menus on Linux |
 | `docs/nib_to_actionui_migration.md` | **Porting a NIB applet off Interface Builder**: eleven ordered steps, each with a check to verify before moving on - assessing whether the nib can be transcribed or must be reconstructed, reusing nib tags as ActionUI ids, the value-representation traps (empty `Picker` tags, Bool toggles, no initial selection, migrating old config files), layout, replacing an editable combo box, drop targets, manifest rewiring, the `eval`-quoting bug the port exposes, tests, and what only a human can confirm. Ends in a symptom index |
-| `docs/omc_controls_user_defined_runtime_attributes.md` | The old nib control classes and their properties, kept for converting applets |
 | `docs/MenuBar-Guide.md` | Menu bar JSON (`MainMenu.json`) in 5.1 applets: `actionID` command wiring, the `autoPopulate` Commands menu, deletion via `replacing`, Open Recent — the base array-root format is in the ActionUI skill (`ActionUI-MenuBar-JSON-Guide.md`) |
 
 When you need the exact keys for `ACTIONUI_WINDOW`, the complete list of `omc_dialog_control` operations, or the full env-var table, read the relevant `docs/` file directly.

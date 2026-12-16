@@ -1,6 +1,6 @@
 # Porting a Command Workshop (formerly OMC) Nib Applet to ActionUI - for AI Agents
 
-Companion docs: `Nib-Guide.md` (the format you are leaving, kept for reference),
+Companion docs: the appendix at the end (the format you are leaving),
 `omc_agent_tips_and_troubleshooting.md` (its section 1, on `/bin/sh`, applies to
 every script you write here), `omctest_guide.md` (section 10 below).
 
@@ -497,3 +497,49 @@ failures in this port are **silent**: the JSON validates, the scripts pass
 | A field's action fires when you click elsewhere | `actionID` also fires on blur | 7.3 |
 | The action button does nothing for one folder | apostrophe in a path, unquoted `eval` | 8 |
 | A dropdown button's glyph looks off-center | menu-style `Picker` leading inset | 5 |
+
+## Appendix: reading the old nib format
+
+Nib dialogs no longer run since 6.0; this is what you find in an applet made before it.
+
+**Controls.** An interactive control is an OMC subclass of the AppKit class; stock AppKit views (labels, static images, separators, scroll views) are decoration.
+
+| AppKit class | OMC class | Role |
+|---|---|---|
+| NSButton | OMCButton | runs a command on click |
+| NSTextField | OMCTextField | text input; runs a command on Enter |
+| NSSecureTextField | OMCSecureTextField | password input |
+| NSComboBox | OMCComboBox | editable combo box |
+| NSPopUpButton | OMCPopUpButton | popup menu |
+| NSSearchField | OMCSearchField | search field |
+| NSSlider | OMCSlider | slider |
+| NSTableView | OMCTableView | table with selection and double-click commands |
+| NSTextView | OMCTextView | multi-line text |
+| NSImageView | OMCImageView | image |
+| NSView (custom view) | OMCWebKitView | web content |
+| NSBox | OMCBox | container box |
+| NSView | OMCView | generic container |
+| NSProgressIndicator | OMCProgressIndicator | progress bar |
+
+**User-defined runtime attributes** (Identity inspector) bind a control:
+- `commandID`: the `COMMAND_ID` the control runs (an ActionUI element's `actionID`). Tables use `selectionCommandID` and `doubleClickCommandID`.
+- `tag` (or the native Tag field): the number scripts address the control by (the ActionUI `id`, section 2). `OMCBox`, `OMCIKImageView`, `OMCPDFView`, `OMCProgressIndicator`, `OMCTextView`, `OMCView` and `OMCWebKitView` set it only as this attribute.
+- `escapingMode`: how the control's placeholder is escaped in command text, in place of the command's `ESCAPE_SPECIAL_CHARS`.
+
+**Values in scripts:** `$OMC_NIB_DLG_GUID` (the window, for `omc_dialog_control`), `$OMC_NIB_DIALOG_CONTROL_<TAG>_VALUE`, `$OMC_NIB_TABLE_<TAG>_COLUMN_<N>_VALUE` (the selected row's column `N`, 1-based; 0 is all columns joined by tabs), and the matching placeholders `__NIB_DIALOG_CONTROL_<TAG>_VALUE__` and `__NIB_TABLE_<TAG>_COLUMN_<N>_VALUE__`. Section 2 shows how they become `OMC_ACTIONUI_VIEW_<ID>_VALUE`.
+
+**The command's dialog dictionary** (section 7.1 swaps it for `ACTIONUI_WINDOW`):
+
+```json
+{
+  "NIB_DIALOG": {
+    "NIB_NAME": "MyDialog",
+    "IS_BLOCKING": false,
+    "INIT_SUBCOMMAND_ID": "MyApp.dialog.init",
+    "END_OK_SUBCOMMAND_ID": "MyApp.dialog.ok",
+    "END_CANCEL_SUBCOMMAND_ID": "MyApp.dialog.cancel"
+  }
+}
+```
+
+`NIB_NAME` is the `.nib` bundle in `Base.lproj/`; `IS_BLOCKING` `false` made the window modeless.
