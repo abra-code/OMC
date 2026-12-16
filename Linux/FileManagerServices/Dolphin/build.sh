@@ -8,7 +8,8 @@
 # Usage: build.sh <output folder>
 #
 # Needs CMake, C and C++ compilers, extra-cmake-modules, Qt 6 and KIO 6 development files (Debian:
-# cmake extra-cmake-modules qt6-base-dev libkf6kio-dev) and GLib's (libglib2.0-dev).
+# cmake extra-cmake-modules qt6-base-dev libkf6kio-dev) and GLib's (libglib2.0-dev). The tests also need
+# Qt's SVG plug-in (qt6-svg-plugins): without it the two icon tests fail.
 # Exit status: 0 built and tests passed, 1 a step failed, 2 bad arguments.
 
 out="$1"

@@ -186,8 +186,8 @@ jobs:
           persist-credentials: false
 
       # Swift and the GTK development packages as ActionUI's own CI installs them; then the packaging
-      # tools, the file managers' development files (Linux/FileManagerServices) and what Python's
-      # build needs.
+      # tools, the file managers' development files (Linux/FileManagerServices; qt6-svg-plugins for the
+      # Dolphin plug-in's icon tests) and what Python's build needs.
       - name: Install Swift and the development packages
         env:
           ACTIONUI_CI_SWIFT: '6.4.2'
@@ -196,7 +196,7 @@ jobs:
           DEBIAN_FRONTEND=noninteractive apt-get -q -y -o Dpkg::Use-Pty=0 install --no-install-recommends \
             dpkg-dev rpm file xz-utils make perl build-essential libglib2.0-dev \
             libnautilus-extension-dev libthunarx-3-dev \
-            cmake extra-cmake-modules qt6-base-dev libkf6kio-dev || exit 1
+            cmake extra-cmake-modules qt6-base-dev libkf6kio-dev qt6-svg-plugins || exit 1
 
       # Through bash: the packaging scripts are not executable in the repository (mode 0644).
       - name: Build and pack

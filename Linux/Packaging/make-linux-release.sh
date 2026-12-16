@@ -39,7 +39,8 @@
 #   --jobs <N>               passed to build-linux.sh
 # The output folder must be empty or not exist yet.
 # Needs what the steps need: Swift; GTK 4's, libadwaita's and libsoup's development packages; the
-# file managers' development files; dpkg-dev, rpm, binutils (readelf, objdump), python3; for the
+# file managers' development files and Qt's SVG plug-in (qt6-svg-plugins, for the Dolphin plug-in's
+# tests); dpkg-dev, rpm, binutils (readelf, objdump), python3; for the
 # Python build a C compiler, make, perl and network access (.github/workflows/release.yml installs
 # them all). Exit status: 0 made, 1 a step failed, 2 bad arguments.
 

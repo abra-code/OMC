@@ -31,6 +31,8 @@ if [ -z "$file_manager" ] || [ -z "$plugin_given" ] || [ -z "$output" ] || [ $# 
     printf 'Usage: %s <nautilus|thunar|dolphin> <built plug-in> <output folder>\n' "$0" >&2
     exit 2
 fi
+# Recommends: packages the plug-in uses that its linked libraries do not pull in
+recommends=""
 case "$file_manager" in
     nautilus)
         plugin_name="libcommand-services-nautilus.so"
@@ -49,6 +51,9 @@ case "$file_manager" in
         subfolder="qt6/plugins/kf6/kfileitemaction"
         enhances="dolphin"
         title="Dolphin (KDE Plasma)"
+        # Qt's SVG plug-in draws an applet's own SVG icon (QIcon from the file). Installing Dolphin
+        # alone (Debian 13, with its Recommends) brings only Qt's SVG library, not the plug-in.
+        recommends="qt6-svg-plugins"
         ;;
     *)
         printf 'Unknown file manager %s: nautilus, thunar or dolphin\n' "$file_manager" >&2
@@ -159,6 +164,9 @@ installed_size="$(/usr/bin/du -sk "$root/usr" | /usr/bin/cut -f1)"
     printf 'Maintainer: Command Engine maintainers <maintainer@invalid>\n'
     printf 'Installed-Size: %s\n' "$installed_size"
     printf 'Depends: %s\n' "$library_depends"
+    if [ -n "$recommends" ]; then
+        printf 'Recommends: %s\n' "$recommends"
+    fi
     printf 'Enhances: %s\n' "$enhances"
     printf 'Section: misc\n'
     printf 'Priority: optional\n'
