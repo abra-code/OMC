@@ -137,6 +137,20 @@ class CommandServicesTests(unittest.TestCase):
         self.assertEqual(self.listing("com.example.Xattr")["services"],
                          [{"title": "Show Attributes", "command": "xattr.show", "mimeTypes": ["application/octet-stream", "inode/directory"]}])
 
+    def test_any_item_types_are_listed_though_a_desktop_entry_leaves_them_out(self):
+        # linux-app-entry.py skips these for the desktop entry (they would make the applet a default
+        # for every file); a services list only adds a menu item, so it takes them
+        def service(command, types):
+            return {"NSMenuItem": {"default": command}, "NSMessage": "runCommandService", "NSPortName": "CommandService",
+                    "NSUserData": command, "NSSendFileTypes": types}
+        folder = self.applet("Any.app", {"CFBundleIdentifier": "com.example.Any",
+                                         "NSServices": [service("any.item", ["public.item"]), service("any.data", ["public.data"]),
+                                                        service("any.content", ["public.content"])]})
+        result = self.run_script("install", folder)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual([entry["mimeTypes"] for entry in self.listing("com.example.Any")["services"]],
+                         [["application/octet-stream", "inode/directory"], ["application/octet-stream"], ["application/octet-stream"]])
+
     def test_values_are_escaped_as_a_key_file_needs(self):
         odd = dict(FIND_SERVICE, NSMenuItem={"default": "Back\\slash; tab\there"})
         folder = self.applet("Odd Name.app", {"CFBundleIdentifier": "com.example.OddName", "CFBundleName": " Spaced\nName",

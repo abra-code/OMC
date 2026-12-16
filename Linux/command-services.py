@@ -93,6 +93,18 @@ def key_file_text(application_id, name, program, services):
     return "\n".join(lines) + "\n"
 
 
+# The "any file" identifiers, which linux-app-entry.py's type table leaves out on purpose: in a desktop
+# entry's MimeType they would make the applet a candidate, or the default, to open every file and folder.
+# A services list only adds the applet's item to the file manager's Services menu, as macOS offers such a
+# service for any selection, so here they are listed: application/octet-stream is every file to
+# g_content_type_is_a (the plug-ins' match), and inode/directory every folder.
+ANY_ITEM_MIME_TYPES = {
+    "public.item": ("application/octet-stream", "inode/directory"),
+    "public.data": ("application/octet-stream",),
+    "public.content": ("application/octet-stream",),
+}
+
+
 def files_the_older_way(send_types):
     """NSSendTypes naming files by pasteboard type: "NSFilenamesPboardType" (AppletBuilder's file
     services) or "public.file-url"; OMCApplet's service check takes the same two."""
@@ -128,7 +140,7 @@ def file_services(info, plist_path):
         mime_types = []
         unknown = []
         for identifier in identifiers:
-            known = app_entry.UTI_MIME_TYPES.get(identifier)
+            known = ANY_ITEM_MIME_TYPES.get(identifier) or app_entry.UTI_MIME_TYPES.get(identifier)
             if known:
                 mime_types.extend(item for item in known if item not in mime_types)
             else:

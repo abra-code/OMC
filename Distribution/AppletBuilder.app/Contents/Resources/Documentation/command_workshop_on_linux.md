@@ -114,6 +114,7 @@ An applet's file services (its `NSServices` entries that take files, as AppletBu
 
 - GNOME Files (Nautilus 43 or newer), Thunar 4.16 or newer, and Dolphin (KDE Frameworks 6).
 - A service shows for the kinds of files its `NSSendFileTypes` name (folders, images, any file, ...); a text service is a macOS Services menu item only.
+- A service for any file or folder (`public.item`, or the older `NSFilenamesPboardType`) shows for every selection. That adds a menu item only: the applet is offered to open files just for the types its `CFBundleDocumentTypes` name, and its desktop entry leaves out "any file" types, so it never becomes the default application for every file.
 - Selecting one applet bundle adds **Launch <Name>**.
 - The file manager runs `<applet> --command-service <command id> <files>`; the applet runs the service only if its Info.plist declares it.
 
