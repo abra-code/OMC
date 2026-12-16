@@ -7,13 +7,13 @@
 # One "key=value" per line; lines starting with # are comments. Read with sed, never sourced.
 #
 #   actionui           the ActionUI release tag, checked out beside OMC as ../ActionUI
-#   python_embedding   the Python-Embedding commit (full hash) that builds the Linux Python
+#   python_embedding   the Python-Embedding release tag that builds the Linux Python
 #                      AppletBuilder carries (the macOS one comes with update_appletbuilder.sh)
 #   python, openssl, xz, zstd
 #                      the versions Python-Embedding builds, the same as the macOS AppletBuilder's
 
 actionui=0.12.0
-python_embedding=1e5a949b5600fe39d903f4f944c5abe9d14a242b
+python_embedding=v0.13.0
 python=3.15.3
 openssl=4.1.1
 xz=5.8.5

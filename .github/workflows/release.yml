@@ -7,7 +7,7 @@
 #     when they are missing (command-engine and command-engine-swift-<runtime version>, .deb and .rpm);
 #     the file manager plug-in packages (command-engine-files-<file manager>, .deb); the tests archives
 #     a later Swift runtime is checked against (command-engine-tests-<version>-<release|debug>-<arch>).
-#     ActionUI and Python-Embedding are checked out beside OMC at the tag and the commit
+#     ActionUI and Python-Embedding are checked out beside OMC at the tags
 #     Common/release-dependencies names.
 #   Each architecture's files are then installed on fresh Debian 13, Ubuntu 26.04 and Fedora 45
 #     containers (Linux/Packaging/check-release-install.sh): AppletBuilder's install.sh installs the
@@ -69,7 +69,7 @@ jobs:
       commit: ${{ steps.read.outputs.commit }}
       actionui_ref: ${{ steps.read.outputs.actionui_ref }}
       trial: ${{ steps.read.outputs.trial }}
-      python_embedding: ${{ steps.read.outputs.python_embedding }}
+      python_embedding_ref: ${{ steps.read.outputs.python_embedding_ref }}
     steps:
       # Actions are named by commit, which cannot be moved as a tag can; the comment names its release.
       # The other jobs check out the commit read here (a full hash), so all of them build what was checked.
@@ -89,13 +89,13 @@ jobs:
           version="$(/usr/bin/sed -n 's/^OMC_BUNDLE_VERSION *= *\([0-9][0-9.]*\) *$/\1/p' Common/OmcVersion.xcconfig | /usr/bin/head -n 1)"
           commit="$(/usr/bin/git rev-parse HEAD)"
           actionui="$(/usr/bin/sed -n 's/^actionui=\([^ ]*\) *$/\1/p' Common/release-dependencies | /usr/bin/head -n 1)"
-          python_embedding="$(/usr/bin/sed -n 's/^python_embedding=\([0-9a-f]\{40\}\) *$/\1/p' Common/release-dependencies | /usr/bin/head -n 1)"
+          python_embedding="$(/usr/bin/sed -n 's/^python_embedding=\([^ ]*\) *$/\1/p' Common/release-dependencies | /usr/bin/head -n 1)"
           if [ -z "$version" ] || [ -z "$commit" ]; then
             echo "::error::cannot read the version ('$version') from Common/OmcVersion.xcconfig or the commit ('$commit')"
             exit 1
           fi
           if [ -z "$actionui" ] || [ -z "$python_embedding" ]; then
-            echo "::error::Common/release-dependencies must name the ActionUI tag ('$actionui') and the Python-Embedding commit, a full hash ('$python_embedding')"
+            echo "::error::Common/release-dependencies must name the ActionUI tag ('$actionui') and the Python-Embedding tag ('$python_embedding')"
             exit 1
           fi
           /usr/bin/git show-ref --verify --quiet "refs/tags/$REF"
@@ -124,7 +124,7 @@ jobs:
             echo "commit=$commit"
             echo "actionui_ref=$actionui_ref"
             echo "trial=$trial"
-            echo "python_embedding=$python_embedding"
+            echo "python_embedding_ref=refs/tags/$python_embedding"
           } >> "$GITHUB_OUTPUT"
 
   linux:
@@ -181,7 +181,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: abra-code/Python-Embedding
-          ref: ${{ needs.prepare.outputs.python_embedding }}
+          ref: ${{ needs.prepare.outputs.python_embedding_ref }}
           path: Python-Embedding
           persist-credentials: false
 

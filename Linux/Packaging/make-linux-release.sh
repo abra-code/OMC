@@ -16,15 +16,15 @@
 #                                                 (check-swift-runtime-tests.sh)
 #   <each file>.sha256, SHA256SUMS
 #
-# Steps: checks that ActionUI beside OMC is at the tag Common/release-dependencies names; generates
-# ActionUI's symbol icons (its prepare-linux-symbols.sh); builds the engine twice with build-linux.sh
-# (release for the applets, the packages and the file manager plug-ins, debug for the debug tests
-# archive); builds the Linux Python AppletBuilder carries with Python-Embedding at the commit and
-# versions the same file names (or takes one built before, --python, which must be the pinned Python
-# version); makes AppletBuilder.app (make-applet-bundle.sh), the packages, the tests archives
-# and the AppletBuilder archive (its make-applet-archive.sh, with the packages' checksums); checks
-# that no program needs a newer C library than the floor (ActionUI's check-linux-glibc-floor.sh);
-# writes the checksums.
+# Steps: checks that ActionUI and Python-Embedding beside OMC are at the tags
+# Common/release-dependencies names; generates ActionUI's symbol icons (its prepare-linux-symbols.sh);
+# builds the engine twice with build-linux.sh (release for the applets, the packages and the file
+# manager plug-ins, debug for the debug tests archive); builds the Linux Python AppletBuilder carries
+# with Python-Embedding and the versions the same file names (or takes one built before, --python,
+# which must be the pinned Python version); makes AppletBuilder.app (make-applet-bundle.sh), the
+# packages, the tests archives and the AppletBuilder archive (its make-applet-archive.sh, with the
+# packages' checksums); checks that no program needs a newer C library than the floor (ActionUI's
+# check-linux-glibc-floor.sh); writes the checksums.
 #
 # Built on the oldest system the release supports, Debian 13 (glibc 2.41): what is built there runs
 # on Ubuntu 26.04 and Fedora 45 too.
@@ -137,12 +137,12 @@ if [ ! -f "$dependencies_file" ]; then
     fail "$dependencies_file is missing"
 fi
 actionui_tag="$(dependency actionui)"
-python_embedding_commit="$(dependency python_embedding)"
+python_embedding_tag="$(dependency python_embedding)"
 python_version="$(dependency python)"
 openssl_version="$(dependency openssl)"
 xz_version="$(dependency xz)"
 zstd_version="$(dependency zstd)"
-if [ -z "$actionui_tag" ] || [ -z "$python_embedding_commit" ] || [ -z "$python_version" ] || [ -z "$openssl_version" ] || [ -z "$xz_version" ] || [ -z "$zstd_version" ]; then
+if [ -z "$actionui_tag" ] || [ -z "$python_embedding_tag" ] || [ -z "$python_version" ] || [ -z "$openssl_version" ] || [ -z "$xz_version" ] || [ -z "$zstd_version" ]; then
     fail "$dependencies_file must name actionui, python_embedding, python, openssl, xz and zstd"
 fi
 
@@ -179,8 +179,14 @@ if [ -z "$python_folder" ]; then
         fail "Python-Embedding is not checked out at $python_embedding (or pass --python <folder>)"
     fi
     python_embedding_head="$(checkout_commit "$python_embedding")"
-    if [ "$trial" -eq 0 ] && [ "$python_embedding_head" != "$python_embedding_commit" ]; then
-        fail "Python-Embedding is at ${python_embedding_head:-an unknown commit}, not at $python_embedding_commit (Common/release-dependencies): check it out, or use --trial"
+    python_embedding_pinned="$(tag_commit "$python_embedding" "$python_embedding_tag")"
+    if [ "$trial" -eq 0 ]; then
+        if [ -z "$python_embedding_pinned" ]; then
+            fail "Python-Embedding has no tag $python_embedding_tag (Common/release-dependencies): fetch the tags, or use --trial"
+        fi
+        if [ "$python_embedding_head" != "$python_embedding_pinned" ]; then
+            fail "Python-Embedding is at ${python_embedding_head:-an unknown commit}, not at its tag $python_embedding_tag: check out the tag, or use --trial"
+        fi
     fi
 elif [ ! -x "$python_folder/bin/python3" ]; then
     fail "--python $python_folder has no bin/python3"
@@ -221,7 +227,7 @@ esac
 printf 'Command Workshop %s, Linux %s\n' "$version" "$architecture"
 printf '  ActionUI          %s (%s)\n' "$actionui_tag" "${actionui_head:-?}"
 if [ -z "$python_folder" ]; then
-    printf '  Python-Embedding  %s, Python %s, OpenSSL %s, xz %s, zstd %s\n' "${python_embedding_head:-?}" "$python_version" "$openssl_version" "$xz_version" "$zstd_version"
+    printf '  Python-Embedding  %s (%s), Python %s, OpenSSL %s, xz %s, zstd %s\n' "$python_embedding_tag" "${python_embedding_head:-?}" "$python_version" "$openssl_version" "$xz_version" "$zstd_version"
 else
     printf '  Python            %s (built before)\n' "$python_folder"
 fi
