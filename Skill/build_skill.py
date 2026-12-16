@@ -34,6 +34,23 @@ SKILL_MAIN = REPO_ROOT / "Skill" / "SKILL.md"
 # AppletBuilder carries each flavor's SKILL.md (Contents/Resources/Skill/<flavor>/SKILL.md) and installs
 # the skill from it, with its own Documentation and command_verifier as docs/ and scripts/
 BUNDLE_SKILL = REPO_ROOT / "Distribution" / "AppletBuilder.app" / "Contents" / "Resources" / "Skill"
+# The skill's version is Command Workshop's: OMC_BUNDLE_VERSION in this file, the version every bundle carries
+VERSION_FILE = REPO_ROOT / "Common" / "OmcVersion.xcconfig"
+VERSION_PATTERN = re.compile(r"^\s*OMC_BUNDLE_VERSION\s*=\s*([0-9][0-9A-Za-z.\-]*)\s*$", re.MULTILINE)
+
+
+def product_version() -> str:
+    """Command Workshop's version, from OMC_BUNDLE_VERSION in Common/OmcVersion.xcconfig."""
+    try:
+        text = VERSION_FILE.read_text(encoding="utf-8")
+    except OSError as error:
+        print(f"error: cannot read {VERSION_FILE}: {error}", file=sys.stderr)
+        sys.exit(1)
+    match = VERSION_PATTERN.search(text)
+    if match is None:
+        print(f"error: no OMC_BUNDLE_VERSION line in {VERSION_FILE}", file=sys.stderr)
+        sys.exit(1)
+    return match.group(1)
 
 
 # ── YAML front-matter parsing (no external deps) ──────────────────────────────
@@ -256,6 +273,7 @@ def main() -> None:
         sys.exit(1)
 
     meta = json.loads(META_FILE.read_text(encoding="utf-8"))
+    meta["version"] = product_version()
     pieces = load_content_pieces(meta)
 
     missing = [e["id"] for e in meta["content"] if e["id"] not in pieces]
