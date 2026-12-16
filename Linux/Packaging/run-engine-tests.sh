@@ -4,7 +4,7 @@
 # Swift runtime than the one the programs were built with (check-swift-runtime-tests.sh runs it for
 # each earlier release, against a candidate runtime).
 #
-# Runs, from the archive's folder: OMCLinuxPortTests, OMCLinuxUITests, the applet launch test, the
+# Runs, from the archive's folder: OMCLinuxPortTests, OMCLinuxUITests, AlertTests, the applet launch test, the
 # embedded Python applet test (with --python), and the integration tests (debug builds only: release
 # builds have no test surface). With --runtime the folder goes first on LD_LIBRARY_PATH, which the
 # loader searches before the programs' own search path (RUNPATH), so every program the tests start
@@ -102,6 +102,10 @@ record "OMCLinuxPortTests" $?
 printf '\n== OMCLinuxUITests ==\n'
 "$products/OMCLinuxUITests"
 record "OMCLinuxUITests" $?
+
+printf '\n== AlertTests ==\n'
+"$products/AlertTests"
+record "AlertTests" $?
 
 printf '\n== OMCAppletLaunchTest ==\n'
 /bin/bash "$tests/OMCAppletLaunchTest/run.sh" "$products"

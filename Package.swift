@@ -69,6 +69,18 @@ let foundationLibraries: [LinkerSetting] = [
     .linkedLibrary("m"),
     .unsafeFlags(["-L\(runtimeLibraryFolder)"] + engineRuntimeFolders.flatMap { ["-Xlinker", "-rpath", "-Xlinker", $0] }),
 ]
+// The GTK programs with no CoreFoundation (alert, AlertTests). They get the engine programs' runtime
+// path all the same: make-applet-bundle.sh and make-tests-archive.sh rewrite every program's path in
+// place (set-elf-runpath.py), which refuses a shorter one, and a debug bundle's path also names the
+// toolchain's folder, which build-linux.sh's own -rpath leaves out
+let gtkLibraries: [LinkerSetting] = [
+    .linkedLibrary("glib-2.0"),
+    .linkedLibrary("gobject-2.0"),
+    .linkedLibrary("gio-2.0"),
+    .linkedLibrary("gtk-4"),
+    .linkedLibrary("adwaita-1"),
+    .unsafeFlags(engineRuntimeFolders.flatMap { ["-Xlinker", "-rpath", "-Xlinker", $0] }),
+]
 
 func tool(_ name: String, _ dependencies: [Target.Dependency]) -> Target {
     .executableTarget(
@@ -91,6 +103,7 @@ let package = Package(
         .executable(name: "b64", targets: ["b64"]),
         .executable(name: "filt", targets: ["filt"]),
         .executable(name: "loco", targets: ["loco"]),
+        .executable(name: "alert", targets: ["alert"]),
         .executable(name: "omc_next_command", targets: ["omc_next_command"]),
         .executable(name: "omc_dialog_control", targets: ["omc_dialog_control"]),
         // The applet executable: copied into an applet bundle as its CFBundleExecutable, renamed
@@ -147,6 +160,13 @@ let package = Package(
         tool("b64", ["ABase64"]),
         tool("filt", []),
         tool("loco", []),
+        // A libadwaita program with no CoreFoundation: GTK, not the Swift runtime
+        .executableTarget(
+            name: "alert",
+            path: "Linux/Targets/alert",
+            cSettings: cSettings,
+            linkerSettings: gtkLibraries
+        ),
         tool("omc_next_command", ["OMCCommon"]),
         tool("omc_dialog_control", ["OMCCommon"]),
         tool("CommandApplet", ["Command"]),
@@ -168,6 +188,13 @@ let package = Package(
             cSettings: cSettings,
             cxxSettings: cxxSettings,
             linkerSettings: foundationLibraries + [.linkedLibrary("glib-2.0"), .linkedLibrary("gobject-2.0"), .linkedLibrary("gtk-4"), .linkedLibrary("adwaita-1")]
+        ),
+        // The alert tool, its main renamed, answered by timers as a person would
+        .executableTarget(
+            name: "AlertTests",
+            path: "Linux/Tests/AlertTests",
+            cSettings: cSettings,
+            linkerSettings: gtkLibraries
         ),
     ],
     cLanguageStandard: .gnu11,

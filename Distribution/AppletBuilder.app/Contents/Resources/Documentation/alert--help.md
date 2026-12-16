@@ -1,6 +1,6 @@
 ./alert --help
 
-macOS only: Linux applets have no `alert` tool ([command_workshop_on_linux.md](command_workshop_on_linux.md)).
+On Linux the alert is a libadwaita dialog in a window of its own, with the same options and exit codes; `--level` shows no icon there.
 
 ```
 NAME

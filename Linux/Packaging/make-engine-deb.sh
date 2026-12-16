@@ -83,7 +83,7 @@ fi
 # bundle's)
 master="$products/CommandApplet.app/Contents"
 programs=("$master/Linux/CommandApplet")
-for tool in omc_dialog_control omc_next_command plister b64 filt loco; do
+for tool in omc_dialog_control omc_next_command plister b64 filt loco alert; do
     programs+=("$master/Frameworks/Command.framework/Support/$tool")
 done
 for program in "${programs[@]}"; do

@@ -93,7 +93,7 @@ if [ ! -x "$executable" ]; then
     printf 'No CommandApplet executable in the products folder: %s\n' "$products" >&2
     exit 1
 fi
-tools="omc_dialog_control omc_next_command plister b64 filt loco"
+tools="omc_dialog_control omc_next_command plister b64 filt loco alert"
 for tool in $tools; do
     if [ ! -x "$products/$tool" ]; then
         printf 'No %s in the products folder: %s\n' "$tool" "$products" >&2

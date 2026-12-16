@@ -77,6 +77,7 @@ plister plister/main.cpp
 b64 b64/main.c
 filt filt/main.c
 loco loco/main.c
+alert alert/linux/alert.c
 omc_next_command omc_next_command/main.c
 omc_dialog_control omc_dialog_control/main.c
 omc_dialog_control Common/Linux/OMCDialogControlSender.c
