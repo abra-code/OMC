@@ -1,0 +1,20 @@
+# Common/release-dependencies - what a Command Workshop release is built with, beside this
+# repository, so the macOS and Linux files of one release hold the same ActionUI and the same Python.
+# The Linux release (Linux/Packaging/make-linux-release.sh, .github/workflows/release.yml) refuses to
+# build from anything else; the macOS release script refuses an ActionUI other than the tag and an
+# AppletBuilder Python of another version. A trial builds from whatever is checked out.
+#
+# One "key=value" per line; lines starting with # are comments. Read with sed, never sourced.
+#
+#   actionui           the ActionUI release tag, checked out beside OMC as ../ActionUI
+#   python_embedding   the Python-Embedding commit (full hash) that builds the Linux Python
+#                      AppletBuilder carries (the macOS one comes with update_appletbuilder.sh)
+#   python, openssl, xz, zstd
+#                      the versions Python-Embedding builds, the same as the macOS AppletBuilder's
+
+actionui=0.12.0
+python_embedding=cb06d265ef585bae9340bacd646eabb15763d03f
+python=3.15.3
+openssl=4.1.1
+xz=5.8.5
+zstd=1.6.0
