@@ -4,7 +4,9 @@
 # (which installs them, and through them the system libraries they depend on, with apt or dnf), and
 # then requires every program and library in the installed AppletBuilder.app to find all the
 # libraries it needs. That proves the packages' dependency lists, which a build machine with every
-# development package installed cannot. On Debian and Ubuntu it also installs each file manager
+# development package installed cannot. It also runs what make-appletbuilder.sh adds to AppletBuilder
+# (actionui-verify on one of its windows, and Help's Markdown conversion with mistune), and the
+# helpers must be there. On Debian and Ubuntu it also installs each file manager
 # plug-in package that is there (command-engine-files-*.deb), with the same check on its plug-in,
 # and removes them again.
 #
@@ -136,6 +138,26 @@ check_libraries "$applications/AppletBuilder.app"
 status=$?
 if [ "$status" -ne 0 ]; then
     fail "the installed AppletBuilder.app has programs whose libraries are not installed"
+fi
+
+# The parts of AppletBuilder git does not track, which make-appletbuilder.sh adds: run as AppletBuilder
+# runs them, with the installed runtime package (no Swift elsewhere on this system)
+printf '==> Checking AppletBuilder'"'"'s helpers and Help\n'
+app="$applications/AppletBuilder.app"
+for helper in ActionUIViewer actionui-verify; do
+    if [ ! -f "$app/Contents/Helpers/$helper" ] || [ ! -x "$app/Contents/Helpers/$helper" ]; then
+        fail "the installed AppletBuilder.app has no Contents/Helpers/$helper"
+    fi
+done
+verified="$("$app/Contents/Helpers/actionui-verify" --schemas "$app/Contents/Library/actionui_verifier/schemas" "$app/Contents/Resources/Base.lproj/NewApplet.json" 2>&1)"
+status=$?
+if [ "$status" -ne 0 ]; then
+    fail "actionui-verify cannot validate AppletBuilder's NewApplet.json (status $status): $verified"
+fi
+converted="$("$app/Contents/Library/Python/bin/python3" -I -B "$app/Contents/Resources/Scripts/md2html.py" --dir "$app/Contents/Resources/Documentation" "$work/help" 2>&1)"
+status=$?
+if [ "$status" -ne 0 ] || [ ! -f "$work/help/omc_command_reference.html" ]; then
+    fail "AppletBuilder's Help cannot convert its documentation (md2html.py status $status): $converted"
 fi
 
 # The file manager plug-ins: Debian and Ubuntu only (they are released as .deb only).

@@ -21,7 +21,7 @@
 # builds the engine twice with build-linux.sh (release for the applets, the packages and the file
 # manager plug-ins, debug for the debug tests archive); builds the Linux Python AppletBuilder carries
 # with Python-Embedding and the versions the same file names (or takes one built before, --python,
-# which must be the pinned Python version); makes AppletBuilder.app (make-applet-bundle.sh), the
+# which must be the pinned Python version); makes AppletBuilder.app (make-appletbuilder.sh), the
 # packages, the tests archives and the AppletBuilder archive (its make-applet-archive.sh, with the
 # packages' checksums); checks that no program needs a newer C library than the floor (ActionUI's
 # check-linux-glibc-floor.sh); writes the checksums.
@@ -40,8 +40,8 @@
 # The output folder must be empty or not exist yet.
 # Needs what the steps need: Swift; GTK 4's, libadwaita's and libsoup's development packages; the
 # file managers' development files and Qt's SVG plug-in (qt6-svg-plugins, for the Dolphin plug-in's
-# tests); dpkg-dev, rpm, binutils (readelf, objdump), python3; for the
-# Python build a C compiler, make, perl and network access (.github/workflows/release.yml installs
+# tests); dpkg-dev, rpm, binutils (readelf, objdump), python3, curl (AppletBuilder's mistune, from PyPI);
+# for the Python build a C compiler, make, perl and network access (.github/workflows/release.yml installs
 # them all). Exit status: 0 made, 1 a step failed, 2 bad arguments.
 
 umask 022
@@ -338,10 +338,12 @@ step "Making AppletBuilder.app"
 applet="$work_folder/AppletBuilder/AppletBuilder.app"
 /bin/rm -rf "$work_folder/AppletBuilder"
 /bin/mkdir -p "$work_folder/AppletBuilder" || fail "cannot create $work_folder/AppletBuilder"
-/bin/bash "$omc_root/Linux/make-applet-bundle.sh" --python "$python_folder" "$release_products" "$omc_root/Distribution/AppletBuilder.app" "$applet"
+# make-appletbuilder.sh: the bundle (make-applet-bundle.sh) and the parts of AppletBuilder git does
+# not track: ActionUI's viewer and verifier, and mistune for Help
+/bin/bash "$script_folder/make-appletbuilder.sh" --python "$python_folder" "$release_products" "$applet"
 status=$?
 if [ "$status" -ne 0 ]; then
-    fail "make-applet-bundle.sh could not make AppletBuilder.app (status $status)"
+    fail "make-appletbuilder.sh could not make AppletBuilder.app (status $status)"
 fi
 
 # --- The packages --------------------------------------------------------------------------------

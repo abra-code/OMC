@@ -11,6 +11,10 @@
 #                      AppletBuilder carries (the macOS one comes with update_appletbuilder.sh)
 #   python, openssl, xz, zstd
 #                      the versions Python-Embedding builds, the same as the macOS AppletBuilder's
+#   mistune, mistune_sha256
+#                      the Markdown converter AppletBuilder's Help uses: the Linux release installs
+#                      this version's wheel from PyPI, checked against the SHA-256
+#                      (Linux/Packaging/make-appletbuilder.sh)
 
 actionui=0.13.1
 python_embedding=v0.13.0
@@ -18,3 +22,5 @@ python=3.15.3
 openssl=4.1.1
 xz=5.8.5
 zstd=1.6.0
+mistune=3.4.0
+mistune_sha256=d03cec4c8620f21517a996d82d14f3b59c30d79bda2cc6c56bd32b839f18ce6b

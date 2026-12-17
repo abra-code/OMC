@@ -194,7 +194,7 @@ jobs:
         run: |
           ActionUI/Scripts/ci-linux.sh install || exit 1
           DEBIAN_FRONTEND=noninteractive apt-get -q -y -o Dpkg::Use-Pty=0 install --no-install-recommends \
-            dpkg-dev rpm file xz-utils make perl build-essential libglib2.0-dev \
+            dpkg-dev rpm file xz-utils make perl build-essential libglib2.0-dev curl \
             libnautilus-extension-dev libthunarx-3-dev \
             cmake extra-cmake-modules qt6-base-dev libkf6kio-dev qt6-svg-plugins || exit 1
 
