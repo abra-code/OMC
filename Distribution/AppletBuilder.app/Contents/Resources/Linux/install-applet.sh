@@ -22,8 +22,9 @@
 #   --install-packages [--yes]
 #                 installs the distribution packages of the libraries the applet lists that are
 #                 missing, for the ones the script knows a package of (apt on Debian and Ubuntu,
-#                 dnf on Fedora), after the user agrees: asked in a terminal, or --yes. As root
-#                 directly, else with sudo in a terminal or pkexec without one.
+#                 refreshing its package lists first; dnf on Fedora), after the user agrees: asked
+#                 in a terminal, or --yes. As root directly, else with sudo in a terminal or pkexec
+#                 without one.
 #   --register    adds this copy to the desktop's app list and lists its file services (the engine's
 #                 linux-app-entry.py and command-services.py, with the system's python3), gives the
 #                 applet's folder its icon in the file managers (update_folder_icon), then checks
@@ -83,6 +84,10 @@ missing_linked_libraries() { # <ELF file>
         -e 's/^[[:space:]]*\([^[:space:]]*\) => not found.*/\1/p' \
         -e "s/^.*[[:space:]/]\([^[:space:]/]*\): version \`\([^']*\)' not found.*/\2 (\1 is older)/p"
 }
+
+# Run as root by /bin/sh -c with the install command as its arguments: refreshes apt's package lists,
+# then runs the install command whether or not the refresh worked (install.sh has the same)
+apt_refresh_then_run='/usr/bin/apt-get update || printf "%s\n" "Could not refresh the package lists (apt-get update): installing with the ones this machine has." >&2; exec "$@"'
 
 # The family of this distribution for package names and the package manager: "debian" (Debian,
 # Ubuntu and their derivatives), "fedora", or nothing (from /etc/os-release, ID and ID_LIKE)
@@ -638,10 +643,15 @@ install_packages() {
     fi
 
     # The package manager of the distribution the package names are for (library_package)
+    # On Debian and Ubuntu the package lists are refreshed first (apt-get update), in the same root
+    # command so pkexec asks once: lists a few days old name dependency versions the mirrors have since
+    # replaced, and the install fails with 404s. dnf refreshes its own metadata when it is old.
     local manager=()
+    local refresh_first=0
     local family="$(distribution_family)"
     if [ "$family" = "debian" ] && [ -x /usr/bin/apt-get ]; then
         manager=(/usr/bin/apt-get install -y)
+        refresh_first=1
     elif [ "$family" = "fedora" ] && [ -x /usr/bin/dnf ]; then
         manager=(/usr/bin/dnf install -y)
     else
@@ -656,7 +666,11 @@ install_packages() {
             return 1
         fi
         local answer=""
-        printf 'Install them now (%s)? [y/N] ' "${manager[0]##*/}"
+        local steps="${manager[0]##*/}"
+        if [ "$refresh_first" -eq 1 ]; then
+            steps="apt-get update, then apt-get install"
+        fi
+        printf 'Install them now (%s)? [y/N] ' "$steps"
         read -r answer
         local read_status=$?
         if [ "$read_status" -ne 0 ]; then
@@ -671,6 +685,13 @@ install_packages() {
         esac
     fi
 
+    local root_command=("${manager[@]}")
+    local as_root="${manager[*]} ${packages[*]}"
+    if [ "$refresh_first" -eq 1 ]; then
+        root_command=(/bin/sh -c "$apt_refresh_then_run" sh "${manager[@]}")
+        as_root="/usr/bin/apt-get update, then $as_root"
+    fi
+
     local uid="$(/usr/bin/id -u)"
     local runner=()
     if [ "$uid" = "0" ]; then
@@ -680,16 +701,16 @@ install_packages() {
     elif [ -x /usr/bin/pkexec ]; then
         runner=(/usr/bin/pkexec)
     else
-        printf 'Installing needs root: run as root: %s %s\n' "${manager[*]}" "${packages[*]}"
+        printf 'Installing needs root: run as root: %s\n' "$as_root"
         return 1
     fi
-    "${runner[@]}" "${manager[@]}" "${packages[@]}"
+    "${runner[@]}" "${root_command[@]}" "${packages[@]}"
     local install_status=$?
     if [ "$install_status" -ne 0 ]; then
         # sudo (a user not in sudoers) and pkexec (no authentication agent: 127, dismissed: 126)
         # fail with their own status, before the package manager runs
         if [ ${#runner[@]} -ne 0 ]; then
-            printf 'The installation failed (%s %s status %s). As root: %s %s\n' "${runner[0]##*/}" "${manager[0]##*/}" "$install_status" "${manager[*]}" "${packages[*]}"
+            printf 'The installation failed (%s %s status %s). As root: %s\n' "${runner[0]##*/}" "${manager[0]##*/}" "$install_status" "$as_root"
         else
             printf 'The installation failed (%s status %s).\n' "${manager[0]##*/}" "$install_status"
         fi

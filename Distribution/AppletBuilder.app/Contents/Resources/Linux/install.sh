@@ -7,8 +7,8 @@
 #   1. The system packages: when the command-engine package (the system libraries Command Engine
 #      applets need) of at least the applet's engine version, or the Swift runtime package its programs
 #      load (command-engine-swift-<runtime version>, e.g. command-engine-swift-6.4) of at least the
-#      Swift release they were built with, is missing, installs them with apt (Debian, Ubuntu) or
-#      dnf (Fedora), which brings the system libraries they depend on. The package files come from --packages <folder>, else from
+#      Swift release they were built with, is missing, installs them with apt (Debian, Ubuntu;
+#      refreshing its package lists first) or dnf (Fedora), which brings the system libraries they depend on. The package files come from --packages <folder>, else from
 #      packages/ beside this script, else they are downloaded (curl or wget) from the release address
 #      in install-info. When packages.sha256 is there, a file whose checksum does not match is refused.
 #   2. Copies <Name>.app into ~/Applications (or --to <folder>), replacing an older copy there after
@@ -106,6 +106,10 @@ version_at_least() { # <have> <need>
     local lowest="$(printf '%s\n%s\n' "$1" "$2" | /usr/bin/sort -V | /usr/bin/head -n 1)"
     [ "$lowest" = "$2" ]
 }
+
+# Run as root by /bin/sh -c with the install command as its arguments: refreshes apt's package lists,
+# then runs the install command whether or not the refresh worked (install-applet.sh has the same)
+apt_refresh_then_run='/usr/bin/apt-get update || printf "%s\n" "Could not refresh the package lists (apt-get update): installing with the ones this machine has." >&2; exec "$@"'
 
 # The family of this distribution: "debian" (Debian, Ubuntu and their derivatives), "fedora", or nothing
 family=""
@@ -268,8 +272,15 @@ if [ ${#needed_files[@]} -gt 0 ]; then
         fi
     done
 
+    # apt installs from the package lists this machine last fetched; lists a few days old name
+    # dependency versions the mirrors have since replaced, and the install fails with 404s. So on
+    # Debian and Ubuntu the lists are refreshed first (apt-get update), in the same root command so
+    # pkexec asks once. A failed refresh (offline, a broken extra repository) leaves the old lists, and
+    # the install is still tried. dnf refreshes its own metadata when it is old.
+    refresh_first=0
     if [ "$family" = "debian" ]; then
         manager=(/usr/bin/apt-get install -y)
+        refresh_first=1
     else
         manager=(/usr/bin/dnf install -y)
     fi
@@ -281,7 +292,15 @@ if [ ${#needed_files[@]} -gt 0 ]; then
     for file in "${needed_files[@]}"; do
         install_paths+=("$package_folder/$file")
     done
-    if ! confirm "Install ${needed_files[*]} (${manager[0]##*/}, as root)?"; then
+    root_command=("${manager[@]}")
+    as_root="${manager[*]} ${install_paths[*]}"
+    steps="${manager[0]##*/}"
+    if [ "$refresh_first" -eq 1 ]; then
+        root_command=(/bin/sh -c "$apt_refresh_then_run" sh "${manager[@]}")
+        as_root="/usr/bin/apt-get update, then $as_root"
+        steps="apt-get update, then apt-get install"
+    fi
+    if ! confirm "Install ${needed_files[*]} ($steps, as root)?"; then
         exit 1
     fi
     uid="$(/usr/bin/id -u)"
@@ -293,13 +312,13 @@ if [ ${#needed_files[@]} -gt 0 ]; then
     elif [ -x /usr/bin/pkexec ]; then
         runner=(/usr/bin/pkexec)
     else
-        printf 'Installing needs root: run as root: %s %s\n' "${manager[*]}" "${install_paths[*]}" >&2
+        printf 'Installing needs root: run as root: %s\n' "$as_root" >&2
         exit 1
     fi
-    "${runner[@]}" "${manager[@]}" "${install_paths[@]}"
+    "${runner[@]}" "${root_command[@]}" "${install_paths[@]}"
     status=$?
     if [ "$status" -ne 0 ]; then
-        printf 'The installation failed (status %s). As root: %s %s\n' "$status" "${manager[*]}" "${install_paths[*]}" >&2
+        printf 'The installation failed (status %s). As root: %s\n' "$status" "$as_root" >&2
         exit 1
     fi
     printf 'Installed: %s\n' "${needed_files[*]}"
