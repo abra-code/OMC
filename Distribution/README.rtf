@@ -9,9 +9,11 @@
 \f0\b\fs30 \cf0 Command Workshop 6.0.0
 \f1\b0\fs24 \
 \
-Command Workshop 6 requires 
+Command Workshop 6 (formerly OMC) requires 
 \f0\b macOS 14.6
-\f1\b0 . or later. For older macOS versions, use OMC 4.x.\
+\f1\b0  or later. For older macOS versions, use OMC 4.x.\
+\
+Command Workshop also runs on Linux (Debian 13, Ubuntu 26.04, Fedora 45 or newer). The Linux AppletBuilder and the packages it installs are separate downloads on the release page: {\field{\*\fldinst{HYPERLINK "https://github.com/abra-code/OMC/releases"}}{\fldrslt https://github.com/abra-code/OMC/releases}}\
 \
 \
 This distribution contains the following macOS products:\
@@ -21,23 +23,26 @@ This distribution contains the following macOS products:\
 \f1\b0  - Command Workshop development studio for creating applets.\
 \
 
-\f0\b OnMyCommandCM.plugin
-\f1\b0  - Contextual menu plugin for use with Shortcuts.app. Commands are loaded from 
+\f0\b OnMyCommandCM_<version>.pkg
+\f1\b0  - Installer for OnMyCommandCM.plugin, the contextual menu plugin for use with Shortcuts.app. Commands are loaded from 
 \f2\fs22 ~/Library/Preferences/com.abracode.OnMyCommandCMPrefs.plist
 \fs24 .
-\f1  Requires Shortcuts.app:{\field{\*\fldinst{HYPERLINK "https://github.com/abra-code/Shortcuts"}}{\fldrslt https://github.com/abra-code/Shortcuts}}\
+\f1  Requires Shortcuts.app: {\field{\*\fldinst{HYPERLINK "https://github.com/abra-code/Shortcuts"}}{\fldrslt https://github.com/abra-code/Shortcuts}}\
 \
 \
 
 \f3\i\b\fs26 Building Applets
 \f1\i0\b0\fs24 \
 \
-To create a new OMC applet run 
+To create a new applet run 
 \f0\b AppletBuilder.app
 \f1\b0  and choose \'93
 \f0\b New
 \f1\b0 \'94 from \'93File\'94 menu.\
 Drag and drop an existing applet on AppletBuilder.app to edit it, build & codesign.\
+To teach Claude Code or another coding agent to make applets, choose \'93
+\f0\b Install Agent Skill...
+\f1\b0 \'94 from the \'93Help\'94 menu.\
 \
 To code-sign or thin an applet by hand, use the scripts AppletBuilder carries in 
 \f2\fs22 AppletBuilder.app/Contents/Resources/Scripts/
@@ -75,5 +80,5 @@ Open the installer package,
 \f3\i\b\fs26 Documentation
 \f1\i0\b0\fs24 \
 \
-See the main OMC README at {\field{\*\fldinst{HYPERLINK "https://github.com/abra-code/OMC/"}}{\fldrslt https://github.com/abra-code/OMC/}} for detailed documentation on commands, runtime context, and services.\
+See the main Command Workshop README at {\field{\*\fldinst{HYPERLINK "https://github.com/abra-code/OMC/"}}{\fldrslt https://github.com/abra-code/OMC/}} for detailed documentation on commands, runtime context, and services.\
 }
