@@ -215,6 +215,12 @@ set_status="$(wait_for_line 'window.set:0' 10)"
 check "omc_dialog_control sets a value in the window" "$([ "$set_status" = "yes" ] && echo 1 || echo 0)" "$(log_text)"
 ok_value="$(wait_for_line 'window.ok:set by omc_dialog_control' 10)"
 check "omc_terminate_ok closes it and END_OK_SUBCOMMAND_ID reads that value" "$([ "$ok_value" = "yes" ] && echo 1 || echo 0)" "$(log_text)"
+# The window's JSON is in the applet's Contents/Resources, not beside the program in Contents/Linux:
+# ActionUI (0.13.1 and later) takes Contents/Resources as the app's folder for a program in
+# Contents/Linux, so the window is trusted and its LoadableView loads Pane.json beside it (else the
+# trust policy refuses it, and the pane's field does not exist)
+pane_value="$(wait_for_line 'window.pane:pane loaded' 5)"
+check "the window's LoadableView loads the pane from the applet's resources" "$([ "$pane_value" = "yes" ] && echo 1 || echo 0)" "$(log_text)"
 wait_for_exit "$pid" 20
 check "then, with no window left, the applet quits by itself" "$([ "$result" = "0" ] && echo 1 || echo 0)" "exit: $result"
 

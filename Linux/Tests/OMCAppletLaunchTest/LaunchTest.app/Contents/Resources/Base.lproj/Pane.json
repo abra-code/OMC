@@ -1,0 +1,5 @@
+{
+  "type": "TextField",
+  "id": 4,
+  "properties": { "placeholder": "Pane", "text": "pane loaded" }
+}
