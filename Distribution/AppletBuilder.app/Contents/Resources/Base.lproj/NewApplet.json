@@ -24,6 +24,7 @@
                     "type": "Image",
                     "id": 211,
                     "properties": {
+                        "resizable": true,
                         "contentMode": "fit",
                         "frame": {
                             "width": 96,
