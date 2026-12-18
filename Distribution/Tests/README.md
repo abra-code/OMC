@@ -11,7 +11,7 @@ open as a project in itself. `Documentation/omctest_guide.md` is the reference f
 writing the files; this README is the map of what AppletBuilder does and how much
 of it is covered.
 
-Current state: **724 checks across 7 files, all passing** when run on a copy of
+Current state: **725 checks across 7 files, all passing** when run on a copy of
 the bundle (the self-guard checks of `50-thin-python` fail on the bundle in place
 in the repository; fewer where `defaults` cannot reach cfprefsd - see section 4 -
 which skips two sections and says so).
@@ -131,7 +131,7 @@ inherited prefix is never overruled, which is what omctest's own isolation rests
 on). Every check strips `PYTHONPYCACHEPREFIX` from the child first: the harness
 exports its own, and would otherwise answer for the applet.
 
-**`50-thin-python.test.sh`** (177 checks) - Python thinning, from the
+**`50-thin-python.test.sh`** (178 checks) - Python thinning, from the
 arguments up. The analysis it drives is Python-Embedding's and is tested there;
 what belongs here is every decision AppletBuilder makes around it, so the front
 end is named through `AB_THIN_PYTHON_TOOL` and pointed at

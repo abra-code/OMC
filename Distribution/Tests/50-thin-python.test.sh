@@ -994,6 +994,30 @@ check "Execute runs the phase" \
 # coherence handler for a box that constrains nothing.
 check "Dry Run needs no action of its own" "" "$(pane_actions "$BUILD_THIN_DRY_RUN_ID")"
 
+section "12j. the signing picker offers each identity once"
+# security find-identity lists an identity once per keychain in the search list: with
+# the login and System keychains, one certificate is two identical lines. A stand-in
+# prints that, plus a second certificate and an installer one, which is not offered.
+
+fake_security="$OMCTEST_WORK/fake-security"
+printf '%s\n' '#!/bin/sh' \
+    'echo "  1) 1111111111111111111111111111111111111111 \"Developer ID Application: Example (TEAM123456)\""' \
+    'echo "  2) 1111111111111111111111111111111111111111 \"Developer ID Application: Example (TEAM123456)\""' \
+    'echo "  3) 2222222222222222222222222222222222222222 \"Apple Development: Example (DEV1234567)\""' \
+    'echo "  4) 3333333333333333333333333333333333333333 \"Developer ID Installer: Example (TEAM123456)\""' \
+    'echo "     4 valid identities found"' > "$fake_security"
+/bin/chmod +x "$fake_security"
+
+ui_reset
+ab_open_project "$bare"
+AB_SECURITY_TOOL="$fake_security"
+export AB_SECURITY_TOOL
+omc_run AppletBuilder.buildrun.loaded
+unset AB_SECURITY_TOOL
+check "ad-hoc, then each certificate once, in order" \
+    '[{"title":"Sign to Run Locally (ad-hoc)","tag":"-"},{"title":"Developer ID Application: Example (TEAM123456)","tag":"Developer ID Application: Example (TEAM123456)"},{"title":"Apple Development: Example (DEV1234567)","tag":"Apple Development: Example (DEV1234567)"}]' \
+    "$(ui_prop "$BUILD_IDENTITY_PICKER_ID" options)"
+
 section "13. the CLI maps its verbs onto the same phase"
 # The other front door. It shares every decision above; what is its own is the
 # argument surface - and one safety property: --dry-run is a property of a

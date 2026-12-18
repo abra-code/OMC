@@ -8,12 +8,17 @@ source "${OMC_APP_BUNDLE_PATH}/Contents/Resources/Scripts/lib.build.sh"
 # Always include ad-hoc signing as first option
 options='[{"title":"Sign to Run Locally (ad-hoc)","tag":"-"}'
 
-# Query available codesigning identities (macOS; Linux has no keychain)
+# Query available codesigning identities (macOS; Linux has no keychain). The tests give a stand-in
+# for security in AB_SECURITY_TOOL.
+security_tool="${AB_SECURITY_TOOL:-/usr/bin/security}"
 identities=""
 if ab_on_macos; then
-    identities=$(/usr/bin/security find-identity -v -p codesigning 2>/dev/null)
+    identities=$("$security_tool" find-identity -v -p codesigning 2>/dev/null)
 fi
 
+# Each name once: security lists an identity once per keychain in the search list, so the login and
+# System keychains give two identical lines for one certificate, and the picker showed it twice
+seen_names=$'\n'
 while IFS= read -r line; do
     # Each line looks like:  1) HASH "Name (ID)"
     # Extract the quoted name
@@ -25,6 +30,11 @@ while IFS= read -r line; do
             "Apple Configurator:"*) continue ;;
             *" Installer:"*) continue ;;
         esac
+
+        case "$seen_names" in
+            *$'\n'"$identity_name"$'\n'*) continue ;;
+        esac
+        seen_names="$seen_names$identity_name"$'\n'
 
         # Escape any double quotes in identity name for JSON
         escaped_name=$(echo "$identity_name" | /usr/bin/sed 's/"/\\"/g')
