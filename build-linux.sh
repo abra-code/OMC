@@ -14,9 +14,11 @@
 #   SWIFT=/path/to/swift overrides the toolchain (default /usr/bin/swift)
 # Before the build it makes ActionUI's Material Symbols icons (its Scripts/prepare-linux-symbols.sh).
 # After a build of all products it builds ActionUI's ActionUIViewer and actionui-verify for Linux
-# into the products folder (the helpers AppletBuilder carries), then makes the master applet,
-# CommandApplet.app, there (Linux/make-applet-bundle.sh); not after a build of one product, which may
-# lack the support tools the bundle carries.
+# into the products folder (the helpers AppletBuilder carries); in a release build moves every
+# program's debug information into debug-symbols there (Linux/split-debug-info.sh); then makes the
+# master applet, CommandApplet.app, there (Linux/make-applet-bundle.sh). None of that after a build of
+# one product, which may lack the support tools the bundle carries.
+# Needs binutils (objcopy, readelf) for a release build.
 # Exit status: 0 built, 1 setup failure or a helper that did not build, 2 bad arguments; a failed
 # swift build of OMC exits with its status.
 
@@ -351,6 +353,18 @@ for helper in ActionUIViewer:ActionUIViewer ActionUIVerifier:actionui-verify; do
         exit 1
     fi
 done
+
+# A release build's programs ship without their debug information: it goes into files of its own
+# (debug-symbols beside the products, kept privately, like a macOS dSYM), before anything copies the
+# programs (Linux/split-debug-info.sh). A debug build keeps it in the programs.
+if [ "$CONFIG" = "release" ]; then
+    /bin/bash "$SCRIPT_DIR/Linux/split-debug-info.sh" "$PRODUCTS_PATH"
+    status=$?
+    if [ "$status" -ne 0 ]; then
+        echo "Error: the debug information could not be split from the programs (split-debug-info.sh status $status)." >&2
+        exit 1
+    fi
+fi
 
 /bin/bash "$SCRIPT_DIR/Linux/make-applet-bundle.sh" "$PRODUCTS_PATH" "$SCRIPT_DIR/CommandApplet/Linux" "$PRODUCTS_PATH/CommandApplet.app"
 status=$?

@@ -114,13 +114,22 @@ if [ ! -x /usr/bin/python3 ]; then
     exit 1
 fi
 
+# A release build's programs must also have no debug information left (build-linux.sh moves it into
+# debug-symbols beside the products, Linux/split-debug-info.sh)
+runpath_check=(check)
+configuration="$(/usr/bin/sed -n 's/^configuration=//p' "$products/swift-runtime-info" 2>/dev/null)"
+if [ "$configuration" = "release" ]; then
+    runpath_check+=(--no-debug-info)
+fi
+
 # Fails the script unless the engine program at <file> (in the products) has the bundle's runtime
-# path and nothing else; elf-runpath.py says what it has instead, and why that matters
+# path and nothing else (and in a release build no debug information); elf-runpath.py says what it
+# has instead, and why that matters
 check_engine_runpath() { # <file>
-    /usr/bin/python3 -I "$script_folder/elf-runpath.py" check "$bundle_runpath" "$1"
+    /usr/bin/python3 -I "$script_folder/elf-runpath.py" "${runpath_check[@]}" "$bundle_runpath" "$1"
     local runpath_status=$?
     if [ "$runpath_status" -ne 0 ]; then
-        printf 'Cannot make the bundle: %s was not linked with the bundle'"'"'s library search path\n' "$1" >&2
+        printf 'Cannot make the bundle from %s: build it with build-linux.sh\n' "$1" >&2
         exit 1
     fi
 }

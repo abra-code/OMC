@@ -144,7 +144,12 @@ if [ "$status" -ne 0 ]; then
 fi
 
 # Products: the loose programs must have the bundles' library search path, so they find the runtime
-# package (or the folder a check puts first on LD_LIBRARY_PATH), never this build machine's folders
+# package (or the folder a check puts first on LD_LIBRARY_PATH), never this build machine's folders;
+# a release build's, no debug information (Linux/split-debug-info.sh)
+runpath_check=(check)
+if [ "$configuration" = "release" ]; then
+    runpath_check+=(--no-debug-info)
+fi
 for program in $programs $helpers; do
     if [ ! -x "$products/$program" ]; then
         continue # an optional helper this build has not got
@@ -155,10 +160,10 @@ for program in $programs $helpers; do
         printf 'Cannot copy %s\n' "$products/$program" >&2
         exit 1
     fi
-    /usr/bin/python3 -I "$omc_root/Linux/elf-runpath.py" check "$bundle_runpath" "$kit/products/$program"
+    /usr/bin/python3 -I "$omc_root/Linux/elf-runpath.py" "${runpath_check[@]}" "$bundle_runpath" "$kit/products/$program"
     status=$?
     if [ "$status" -ne 0 ]; then
-        printf 'Cannot make the archive: %s was not linked with the bundles'"'"' library search path\n' "$products/$program" >&2
+        printf 'Cannot make the archive from %s: build it with build-linux.sh\n' "$products/$program" >&2
         exit 1
     fi
 done

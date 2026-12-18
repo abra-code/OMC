@@ -11,9 +11,20 @@
 #   command-engine-files-<file manager>_<version>-1_<arch>.deb
 #                                                 the Services plug-ins for GNOME Files, Thunar and
 #                                                 Dolphin (Debian and Ubuntu)
+#   <each file>.sha256, SHA256SUMS
+#
+# and, into a second folder, the files kept privately for each release, never published:
+#
 #   command-engine-tests-<version>-<release|debug>-<arch>.tar.gz
 #                                                 the tests a later Swift runtime is checked against
 #                                                 (check-swift-runtime-tests.sh)
+#   command-engine-debug-symbols-<version>-<arch>.tar.gz
+#                                                 the release programs' debug information, which
+#                                                 build-linux.sh moves out of them
+#                                                 (Linux/split-debug-info.sh), for reading crash
+#                                                 reports: <program>.debug files, the .build-id
+#                                                 links debuggers search, build-ids, and
+#                                                 swift-runtime-info
 #   <each file>.sha256, SHA256SUMS
 #
 # Steps: checks that ActionUI and Python-Embedding beside OMC are at the tags
@@ -22,22 +33,25 @@
 # manager plug-ins, debug for the debug tests archive); builds the Linux Python AppletBuilder carries
 # with Python-Embedding and the versions the same file names (or takes one built before, --python,
 # which must be the pinned Python version); makes AppletBuilder.app (make-appletbuilder.sh), the
-# packages, the tests archives and the AppletBuilder archive (its make-applet-archive.sh, with the
-# packages' checksums); checks that no program needs a newer C library than the floor (ActionUI's
-# check-linux-glibc-floor.sh); writes the checksums.
+# packages, the tests archives and the debug symbols archive (both into the private folder) and the
+# AppletBuilder archive (its make-applet-archive.sh, with the packages' checksums); checks that no
+# program needs a newer C library than the floor (ActionUI's check-linux-glibc-floor.sh); writes the
+# checksums.
 #
 # Built on the oldest system the release supports, Debian 13 (glibc 2.41): what is built there runs
 # on Ubuntu 26.04 and Fedora 45 too.
 #
 # Usage: make-linux-release.sh [options] <output folder>
 #   --work <folder>          the build folders (default: <output folder>.work); kept afterwards
+#   --private <folder>       the files kept privately (default: <output folder>.private); it must be
+#                            empty or not exist yet, and not be inside the output folder
 #   --python <folder>        a Linux Python built before (the folder holding bin/python3), instead of
 #                            building one
 #   --python-embedding <dir> the Python-Embedding checkout (default: beside OMC, ../Python-Embedding)
 #   --trial                  builds from whatever ActionUI and Python-Embedding are checked out, for
 #                            trying the release out; the files are not a release
 #   --jobs <N>               passed to build-linux.sh
-# The output folder must be empty or not exist yet.
+# The output folder must be empty or not exist yet. objcopy (binutils) splits the debug information.
 # Needs what the steps need: Swift; GTK 4's, libadwaita's and libsoup's development packages; the
 # file managers' development files and Qt's SVG plug-in (qt6-svg-plugins, for the Dolphin plug-in's
 # tests); dpkg-dev, rpm, binutils (readelf, objdump), python3, curl (AppletBuilder's mistune, from PyPI);
@@ -47,6 +61,7 @@
 umask 022
 
 work_folder=""
+private_folder=""
 python_folder=""
 python_embedding=""
 trial=0
@@ -54,13 +69,14 @@ jobs=""
 output=""
 while [ $# -gt 0 ]; do
     case "$1" in
-        --work|--python|--python-embedding|--jobs)
+        --work|--private|--python|--python-embedding|--jobs)
             if [ $# -lt 2 ] || [ -z "$2" ]; then
                 printf '%s needs a value\n' "$1" >&2
                 exit 2
             fi
             case "$1" in
                 --work) work_folder="$2" ;;
+                --private) private_folder="$2" ;;
                 --python) python_folder="$2" ;;
                 --python-embedding) python_embedding="$2" ;;
                 --jobs) jobs="$2" ;;
@@ -86,7 +102,7 @@ while [ $# -gt 0 ]; do
     esac
 done
 if [ -z "$output" ]; then
-    printf 'Usage: %s [--work <folder>] [--python <folder>] [--python-embedding <folder>] [--trial] [--jobs <N>] <output folder>\n' "$0" >&2
+    printf 'Usage: %s [--work <folder>] [--private <folder>] [--python <folder>] [--python-embedding <folder>] [--trial] [--jobs <N>] <output folder>\n' "$0" >&2
     exit 2
 fi
 case "$jobs" in
@@ -223,6 +239,25 @@ case "$work_folder/" in
         fail "the work folder $work_folder must not be inside the output folder $output"
         ;;
 esac
+if [ -z "$private_folder" ]; then
+    private_folder="$output.private"
+fi
+if [ -e "$private_folder" ]; then
+    leftover="$(/usr/bin/find "$private_folder" -mindepth 1 -maxdepth 1 -print -quit 2>/dev/null)"
+    if [ -n "$leftover" ]; then
+        fail "the private folder $private_folder is not empty"
+    fi
+fi
+/bin/mkdir -p "$private_folder" || fail "cannot create $private_folder"
+private_folder="$(CDPATH= cd -P -- "$private_folder" && pwd)"
+if [ -z "$private_folder" ]; then
+    fail "cannot resolve the private folder"
+fi
+case "$private_folder/" in
+    "$output"/*)
+        fail "the private folder $private_folder must not be inside the output folder $output"
+        ;;
+esac
 
 printf 'Command Workshop %s, Linux %s\n' "$version" "$architecture"
 printf '  ActionUI          %s (%s)\n' "$actionui_tag" "${actionui_head:-?}"
@@ -234,7 +269,7 @@ fi
 if [ "$trial" -eq 1 ]; then
     printf '  TRIAL: the pinned revisions are not checked; these files are not a release.\n'
 fi
-printf '  Output            %s\n  Work              %s\n' "$output" "$work_folder"
+printf '  Output            %s\n  Private           %s\n  Work              %s\n' "$output" "$private_folder" "$work_folder"
 
 # --- ActionUI's symbol icons ---------------------------------------------------------------------
 
@@ -381,14 +416,32 @@ done
 
 # --- The archives --------------------------------------------------------------------------------
 
-step "Making the tests archives"
+step "Making the tests archives (private)"
 for products in "$release_products" "$debug_products"; do
-    /bin/bash "$script_folder/make-tests-archive.sh" "$products" "$output"
+    /bin/bash "$script_folder/make-tests-archive.sh" "$products" "$private_folder"
     status=$?
     if [ "$status" -ne 0 ]; then
         fail "make-tests-archive.sh $products failed (status $status)"
     fi
 done
+
+step "Making the debug symbols archive (private)"
+# What build-linux.sh split from the release programs (Linux/split-debug-info.sh), with the build's
+# swift-runtime-info: the Swift release the programs were built with
+if [ ! -f "$release_products/debug-symbols/build-ids" ]; then
+    fail "no debug-symbols/build-ids in $release_products: build-linux.sh release splits the debug information"
+fi
+symbols_name="command-engine-debug-symbols-$version-$architecture"
+symbols_stage="$work_folder/debug-symbols-archive"
+/bin/rm -rf "$symbols_stage"
+/bin/mkdir -p "$symbols_stage" || fail "cannot create $symbols_stage"
+/bin/cp -a "$release_products/debug-symbols" "$symbols_stage/$symbols_name" || fail "cannot copy $release_products/debug-symbols"
+/bin/cp "$release_products/swift-runtime-info" "$symbols_stage/$symbols_name/" || fail "cannot copy $release_products/swift-runtime-info"
+/usr/bin/tar -c -z -f "$private_folder/$symbols_name.tar.gz" --owner=0 --group=0 -C "$symbols_stage" "$symbols_name"
+status=$?
+if [ "$status" -ne 0 ]; then
+    fail "cannot make $private_folder/$symbols_name.tar.gz (tar status $status)"
+fi
 
 step "Making the AppletBuilder archive"
 # make-applet-archive.sh reads the bundle with the bundle's own plister, which loads the Swift runtime
@@ -449,22 +502,26 @@ fi
 # --- Checksums -----------------------------------------------------------------------------------
 
 step "Writing the checksums"
-(
-    CDPATH= cd -P -- "$output" || exit 1
-    /bin/rm -f SHA256SUMS
-    for file in *; do
-        case "$file" in
-            *.sha256|SHA256SUMS) continue ;;
-        esac
-        /usr/bin/sha256sum "$file" > "$file.sha256" || exit 1
-        /bin/cat "$file.sha256" >> SHA256SUMS || exit 1
-    done
-)
-status=$?
-if [ "$status" -ne 0 ]; then
-    fail "cannot write the checksums in $output"
-fi
+for folder in "$output" "$private_folder"; do
+    (
+        CDPATH= cd -P -- "$folder" || exit 1
+        /bin/rm -f SHA256SUMS
+        for file in *; do
+            case "$file" in
+                *.sha256|SHA256SUMS) continue ;;
+            esac
+            /usr/bin/sha256sum "$file" > "$file.sha256" || exit 1
+            /bin/cat "$file.sha256" >> SHA256SUMS || exit 1
+        done
+    )
+    status=$?
+    if [ "$status" -ne 0 ]; then
+        fail "cannot write the checksums in $folder"
+    fi
+done
 
 step "Done"
 /bin/ls -l "$output"
+printf 'Kept privately:\n'
+/bin/ls -l "$private_folder"
 exit 0

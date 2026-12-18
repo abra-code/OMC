@@ -7,9 +7,10 @@
 # development package installed cannot. It also runs what make-appletbuilder.sh adds to AppletBuilder
 # (actionui-verify on one of its windows, and Help's Markdown conversion with mistune), and the
 # helpers must be there. Every program in AppletBuilder.app outside its Python must look for the
-# Swift runtime in the runtime package's folder alone (Linux/elf-runpath.py). On Debian and Ubuntu it
-# also installs each file manager plug-in package that is there (command-engine-files-*.deb), with
-# the same library check on its plug-in, and removes them again.
+# Swift runtime in the runtime package's folder alone, and carry no debug information
+# (Linux/elf-runpath.py). On Debian and Ubuntu it also installs each file manager plug-in package
+# that is there (command-engine-files-*.deb), with the same library check on its plug-in, and
+# removes them again.
 #
 # Meant for a fresh container or box of each system the release supports (Debian 13, Ubuntu 26.04,
 # Fedora 45), as root; it changes the system it runs on: run it nowhere else.
@@ -178,12 +179,12 @@ done 3< "$listing"
 if [ ${#programs[@]} -eq 0 ]; then
     fail "no programs found in $app"
 fi
-"$app/Contents/Library/Python/bin/python3" -I -B "$runpath_tool" check "$runtime_folder" "${programs[@]}"
+"$app/Contents/Library/Python/bin/python3" -I -B "$runpath_tool" check --no-debug-info "$runtime_folder" "${programs[@]}"
 status=$?
 if [ "$status" -ne 0 ]; then
-    fail "programs in the installed AppletBuilder.app look for the Swift runtime somewhere other than $runtime_folder alone"
+    fail "programs in the installed AppletBuilder.app look for the Swift runtime somewhere other than $runtime_folder alone, or still carry debug information"
 fi
-printf '  %s programs search %s alone\n' "${#programs[@]}" "$runtime_folder"
+printf '  %s programs search %s alone and carry no debug information\n' "${#programs[@]}" "$runtime_folder"
 
 # The parts of AppletBuilder git does not track, which make-appletbuilder.sh adds: run as AppletBuilder
 # runs them, with the installed runtime package (no Swift elsewhere on this system)

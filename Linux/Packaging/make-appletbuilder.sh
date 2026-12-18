@@ -10,8 +10,8 @@
 #                       ActionUI's viewer (UI Files: Preview) and Swift verifier (Validate), the
 #                       Linux builds build-linux.sh puts in the products, which must have the
 #                       bundle's library search path (bundle_runpath in the products'
-#                       swift-runtime-info) and nothing else, as make-applet-bundle.sh requires of
-#                       the engine programs
+#                       swift-runtime-info) and nothing else, and in a release build no debug
+#                       information, as make-applet-bundle.sh requires of the engine programs
 #   Contents/Library/mistune
 #                       the Markdown converter Help uses (Resources/Scripts/md2html.py): the wheel
 #                       of the version Common/release-dependencies pins, from PyPI, checked against
@@ -72,6 +72,12 @@ bundle_runpath="$(/usr/bin/sed -n 's/^bundle_runpath=//p' "$products/swift-runti
 if [ -z "$bundle_runpath" ]; then
     fail "no bundle_runpath in $products/swift-runtime-info"
 fi
+# A release build's helpers must have no debug information left (Linux/split-debug-info.sh)
+runpath_check=(check)
+configuration="$(/usr/bin/sed -n 's/^configuration=//p' "$products/swift-runtime-info")"
+if [ "$configuration" = "release" ]; then
+    runpath_check+=(--no-debug-info)
+fi
 
 dependencies_file="$omc_root/Common/release-dependencies"
 mistune_version="$(/usr/bin/sed -n 's/^mistune=\([^ ]*\) *$/\1/p' "$dependencies_file" | /usr/bin/head -n 1)"
@@ -99,10 +105,10 @@ for helper in ActionUIViewer actionui-verify; do
         fail "no Linux build of $helper in $products (build-linux.sh builds it from ../ActionUI)"
     fi
     /bin/cp -- "$products/$helper" "$contents/Helpers/$helper" || fail "cannot copy $helper into $contents/Helpers"
-    /usr/bin/python3 -I "$omc_root/Linux/elf-runpath.py" check "$bundle_runpath" "$contents/Helpers/$helper"
+    /usr/bin/python3 -I "$omc_root/Linux/elf-runpath.py" "${runpath_check[@]}" "$bundle_runpath" "$contents/Helpers/$helper"
     status=$?
     if [ "$status" -ne 0 ]; then
-        fail "$products/$helper was not linked with the bundle's library search path (build it with build-linux.sh)"
+        fail "$products/$helper cannot go into AppletBuilder (build it with build-linux.sh)"
     fi
 done
 

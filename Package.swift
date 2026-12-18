@@ -63,12 +63,15 @@ let runtimeLibraryFolder = ProcessInfo.processInfo.environment["OMC_SWIFT_RUNTIM
 // after it. The bundle scripts refuse a program with any other path (Linux/elf-runpath.py). A plain
 // swift build, without build-linux.sh, gets the toolchain's folder.
 let engineRuntimeFolders = ProcessInfo.processInfo.environment["COMMAND_ENGINE_RUNPATH"].map { $0.split(separator: ":").map(String.init) } ?? [runtimeLibraryFolder]
+// A build ID in every program, which ties a release program to its debug information
+// (Linux/split-debug-info.sh): swiftc's links have one, clang's do not by default
+let buildID = ["-Xlinker", "--build-id=sha1"]
 let foundationLibraries: [LinkerSetting] = [
     .linkedLibrary("Foundation"),
     .linkedLibrary("dispatch"),
     .linkedLibrary("BlocksRuntime"),
     .linkedLibrary("m"),
-    .unsafeFlags(["-L\(runtimeLibraryFolder)"] + engineRuntimeFolders.flatMap { ["-Xlinker", "-rpath", "-Xlinker", $0] }),
+    .unsafeFlags(["-L\(runtimeLibraryFolder)"] + buildID + engineRuntimeFolders.flatMap { ["-Xlinker", "-rpath", "-Xlinker", $0] }),
 ]
 // The programs with no CoreFoundation: GLib alone (notify, NotifyTests), or GTK and libadwaita too
 // (alert, AlertTests). They get the engine programs' runtime path all the same: the bundle and
@@ -77,7 +80,7 @@ let glibLibraries: [LinkerSetting] = [
     .linkedLibrary("glib-2.0"),
     .linkedLibrary("gobject-2.0"),
     .linkedLibrary("gio-2.0"),
-    .unsafeFlags(engineRuntimeFolders.flatMap { ["-Xlinker", "-rpath", "-Xlinker", $0] }),
+    .unsafeFlags(buildID + engineRuntimeFolders.flatMap { ["-Xlinker", "-rpath", "-Xlinker", $0] }),
 ]
 let gtkLibraries: [LinkerSetting] = glibLibraries + [
     .linkedLibrary("gtk-4"),

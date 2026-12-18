@@ -1,8 +1,8 @@
 #!/bin/bash
 # Linux/Packaging/check-swift-runtime-tests.sh - the second check before a new Swift patch release
 # goes into the folder of its minor release (Linux/Packaging/swift-runtime-versions, "rolling"): runs
-# the tests of earlier engine releases, from their tests archives (make-tests-archive.sh,
-# published beside each release), on the candidate runtime.
+# the tests of earlier engine releases, from their tests archives (make-tests-archive.sh, kept
+# privately for each release by make-linux-release.sh), on the candidate runtime.
 #
 # The first gate, check-swift-runtime-abi.sh, finds removed symbols; this one finds what keeps every
 # symbol and still breaks (a changed type layout, changed behavior). Failing either means the minor

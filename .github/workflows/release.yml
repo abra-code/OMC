@@ -5,10 +5,13 @@
 #     supports, by Linux/Packaging/make-linux-release.sh: AppletBuilder-<version>-linux-<arch>.tar.gz
 #     (AppletBuilder.app with install.sh); the system packages install.sh downloads from this release
 #     when they are missing (command-engine and command-engine-swift-<runtime version>, .deb and .rpm);
-#     the file manager plug-in packages (command-engine-files-<file manager>, .deb); the tests archives
-#     a later Swift runtime is checked against (command-engine-tests-<version>-<release|debug>-<arch>).
-#     ActionUI and Python-Embedding are checked out beside OMC at the tags
-#     Common/release-dependencies names.
+#     the file manager plug-in packages (command-engine-files-<file manager>, .deb). The files kept
+#     privately, never attached to the release, go to a separate artifact,
+#     private-<version>-linux-<arch>: the tests archives a later Swift runtime is checked against
+#     (command-engine-tests-<version>-<release|debug>-<arch>) and the release programs' debug
+#     information (command-engine-debug-symbols-<version>-<arch>). Artifacts expire: download them
+#     after each release and keep them. ActionUI and Python-Embedding are checked out beside OMC at
+#     the tags Common/release-dependencies names.
 #   Each architecture's files are then installed on fresh Debian 13, Ubuntu 26.04 and Fedora 45
 #     containers (Linux/Packaging/check-release-install.sh): AppletBuilder's install.sh installs the
 #     packages from the built files, and every program in the installed AppletBuilder.app must find
@@ -204,9 +207,9 @@ jobs:
           TRIAL: ${{ needs.prepare.outputs.trial }}
         run: |
           if [ -n "$TRIAL" ]; then
-            /bin/bash OMC/Linux/Packaging/make-linux-release.sh --trial --work "$RUNNER_TEMP/work" "$RUNNER_TEMP/dist"
+            /bin/bash OMC/Linux/Packaging/make-linux-release.sh --trial --work "$RUNNER_TEMP/work" --private "$RUNNER_TEMP/private" "$RUNNER_TEMP/dist"
           else
-            /bin/bash OMC/Linux/Packaging/make-linux-release.sh --work "$RUNNER_TEMP/work" "$RUNNER_TEMP/dist"
+            /bin/bash OMC/Linux/Packaging/make-linux-release.sh --work "$RUNNER_TEMP/work" --private "$RUNNER_TEMP/private" "$RUNNER_TEMP/dist"
           fi
 
       - name: Keep the logs
@@ -223,6 +226,15 @@ jobs:
           name: release-${{ needs.prepare.outputs.version }}-linux-${{ matrix.arch }}
           path: ${{ runner.temp }}/dist
           if-no-files-found: error
+
+      # Not a release file: collect and attach take release-<version>-linux-* only
+      - name: Keep the private files
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: private-${{ needs.prepare.outputs.version }}-linux-${{ matrix.arch }}
+          path: ${{ runner.temp }}/private
+          if-no-files-found: error
+          retention-days: 90
 
   check:
     name: Install on ${{ matrix.system }} (${{ matrix.arch }})
