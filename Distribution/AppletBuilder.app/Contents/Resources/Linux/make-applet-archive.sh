@@ -13,8 +13,9 @@
 #   install-info     what install.sh needs to know: the applet's name and identifier, its engine
 #                    version, the Swift release its programs were built with and the Swift runtime
 #                    version they load (6.4: the command-engine-swift-6.4 package, which takes the
-#                    compatible 6.4.x releases), the architecture, and the address the packages are
-#                    downloaded from
+#                    compatible 6.4.x releases), the architecture, the address the packages are
+#                    downloaded from, the libraries the applet loads by name
+#                    (CommandEngineLinuxRequires) and whether it has file services
 #   packages.sha256  with --packages or --download-checksums: the SHA-256 of each package install.sh
 #                    may use; install.sh refuses a package that does not match
 #   packages/        with --include-packages: those packages themselves, so nothing is downloaded
@@ -25,7 +26,9 @@
 #                               <applet>.app <output folder>
 #   --packages          a folder holding the packages of the applet's engine release (command-engine
 #                       and command-engine-swift-<runtime version>, .deb and/or .rpm, as OMC's
-#                       release publishes them); their checksums go into the archive
+#                       release publishes them; for an applet with file services also the file
+#                       managers' plug-ins, command-engine-files-*, where the folder has them); their
+#                       checksums go into the archive
 #   --download-checksums  takes the checksums from the release instead: <file>.sha256 beside each
 #                       package at the release address, as OMC's release publishes them; every
 #                       package install.sh may use must have one. Pins the packages as they are
@@ -210,6 +213,70 @@ if [ -z "$swift_version" ] || [ -z "$runtime_version" ]; then
     exit 1
 fi
 
+# The libraries the applet loads by name (CommandEngineLinuxRequires), for install.sh to install
+# with the packages before anything of the bundle runs
+libraries=""
+index=0
+while true; do
+    soname="$("$plister" get value "$info_plist" "/CommandEngineLinuxRequires/$index" 2>/dev/null)"
+    status=$?
+    if [ "$status" -ne 0 ] || [ -z "$soname" ]; then
+        break
+    fi
+    case "$soname" in
+        *[!0-9A-Za-z._+-]*)
+            printf 'A library name in CommandEngineLinuxRequires has characters a library name should not have: %s\n' "$soname" >&2
+            exit 1
+            ;;
+    esac
+    libraries="${libraries:+$libraries }$soname"
+    index=$((index + 1))
+done
+
+# Whether the applet has a file service, which a file manager shows only with its Command Engine
+# plug-in: an NSServices item that sends files, by NSSendFileTypes or by NSSendTypes naming
+# NSFilenamesPboardType or public.file-url (has_file_services in install-applet.sh, which install.sh
+# cannot run before the packages are there)
+applet_has_file_services() {
+    local count
+    count="$("$plister" get count "$info_plist" /NSServices 2>/dev/null)"
+    local count_status=$?
+    if [ "$count_status" -ne 0 ]; then
+        return 1
+    fi
+    case "$count" in
+        ""|*[!0-9]*) return 1 ;;
+    esac
+    local index=0
+    while [ "$index" -lt "$count" ]; do
+        local item="/NSServices/$index"
+        local file_type="$("$plister" get value "$info_plist" "$item/NSSendFileTypes/0" 2>/dev/null)"
+        if [ -n "$file_type" ]; then
+            return 0
+        fi
+        local type_count="$("$plister" get count "$info_plist" "$item/NSSendTypes" 2>/dev/null)"
+        case "$type_count" in
+            ""|*[!0-9]*) type_count=0 ;;
+        esac
+        local type_index=0
+        while [ "$type_index" -lt "$type_count" ]; do
+            local send_type="$("$plister" get value "$info_plist" "$item/NSSendTypes/$type_index" 2>/dev/null)"
+            case "$send_type" in
+                NSFilenamesPboardType|public.file-url) return 0 ;;
+            esac
+            type_index=$((type_index + 1))
+        done
+        index=$((index + 1))
+    done
+    return 1
+}
+applet_has_file_services
+status=$?
+file_services="no"
+if [ "$status" -eq 0 ]; then
+    file_services="yes"
+fi
+
 if [ -z "$release_url" ]; then
     release_url="https://github.com/abra-code/OMC/releases/download/v$engine_version"
 fi
@@ -223,6 +290,14 @@ esac
 
 # The package files install.sh will look for (the names OMC's packaging scripts give them)
 package_files="command-engine_${engine_version}-1_${deb_architecture}.deb command-engine-swift-${runtime_version}_${swift_version}-1_${deb_architecture}.deb command-engine-${engine_version}-1.${architecture}.rpm command-engine-swift-${runtime_version}-${swift_version}-1.${architecture}.rpm"
+# For an applet with file services, also the file managers' plug-in packages, which are optional:
+# an archive goes without one its release has not got, and install.sh then does not offer it
+plugin_files=""
+if [ "$file_services" = "yes" ]; then
+    for plugin in nautilus dolphin thunar; do
+        plugin_files="$plugin_files command-engine-files-${plugin}_${engine_version}-1_${deb_architecture}.deb command-engine-files-${plugin}-${engine_version}-1.${architecture}.rpm"
+    done
+fi
 found_packages=""
 if [ -n "$packages_folder" ]; then
     if [ ! -d "$packages_folder" ]; then
@@ -238,6 +313,11 @@ if [ -n "$packages_folder" ]; then
         printf 'None of these packages is in %s:\n  %s\n' "$packages_folder" "$package_files" >&2
         exit 1
     fi
+    for file in $plugin_files; do
+        if [ -f "$packages_folder/$file" ]; then
+            found_packages="$found_packages $file"
+        fi
+    done
 fi
 
 # --download-checksums: each package's <file>.sha256 from the release address, one line
@@ -253,7 +333,7 @@ if [ "$download_checksums" -eq 1 ]; then
         printf 'Neither curl nor wget is installed: --download-checksums needs one\n' >&2
         exit 1
     fi
-    for file in $package_files; do
+    for file in $package_files $plugin_files; do
         if [ "$downloader" = "curl" ]; then
             line="$(/usr/bin/curl --fail --location --proto '=https' --tlsv1.2 --silent --show-error "$release_url/$file.sha256")"
             status=$?
@@ -262,6 +342,12 @@ if [ "$download_checksums" -eq 1 ]; then
             status=$?
         fi
         if [ "$status" -ne 0 ]; then
+            case " $plugin_files " in
+                *" $file "*)
+                    printf 'Note: no %s (%s status %s): the archive goes without that file manager plug-in\n' "$release_url/$file.sha256" "$downloader" "$status" >&2
+                    continue
+                    ;;
+            esac
             printf 'Cannot download %s (%s status %s): is %s the release of engine %s?\n' "$release_url/$file.sha256" "$downloader" "$status" "$release_url" "$engine_version" >&2
             exit 1
         fi
@@ -342,6 +428,8 @@ fi
     printf 'swift_version=%s\n' "$swift_version"
     printf 'architecture=%s\n' "$architecture"
     printf 'release_url=%s\n' "$release_url"
+    printf 'libraries=%s\n' "$libraries"
+    printf 'file_services=%s\n' "$file_services"
 } > "$folder/install-info"
 status=$?
 if [ "$status" -ne 0 ]; then
@@ -379,11 +467,12 @@ fi
 {
     printf '%s %s for Linux (%s)\n\n' "$applet_name" "$applet_version" "$architecture"
     printf 'To install, open a terminal in this folder and run:\n\n    ./install.sh\n\n'
-    printf 'It installs the packages command-engine %s (the system libraries Command Engine applets\n' "$engine_version"
-    printf 'need) and command-engine-swift-%s (the Swift runtime) when this machine does not have\n' "$runtime_version"
-    printf 'them (with apt on Debian and Ubuntu, dnf on Fedora; it asks for your password), copies\n'
-    printf '%s.app into ~/Applications, installs the libraries the applet needs, and adds it to\n' "$applet_name"
-    printf 'the app list. ./install.sh --help lists its options.\n'
+    printf 'It shows what it will install, asks once, and then installs, as needed: the packages\n'
+    printf 'command-engine %s (the system libraries Command Engine applets need) and\n' "$engine_version"
+    printf 'command-engine-swift-%s (the Swift runtime), the libraries the applet uses, and the\n' "$runtime_version"
+    printf 'file manager plug-in that shows its Services (with apt on Debian and Ubuntu, dnf on\n'
+    printf 'Fedora; sudo asks for your password). It copies %s.app into ~/Applications and adds\n' "$applet_name"
+    printf 'it to the app list. ./install.sh --help lists its options.\n'
 } > "$folder/README.txt"
 status=$?
 if [ "$status" -ne 0 ]; then

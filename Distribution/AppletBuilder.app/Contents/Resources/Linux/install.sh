@@ -3,33 +3,47 @@
 # not have the system packages Command Engine applets need yet. make-applet-archive.sh puts it beside
 # the applet; the user runs ./install.sh in a terminal in the unpacked folder.
 #
-# Steps:
-#   1. The system packages: when the command-engine package (the system libraries Command Engine
-#      applets need) of at least the applet's engine version, or the Swift runtime package its programs
-#      load (command-engine-swift-<runtime version>, e.g. command-engine-swift-6.4) of at least the
-#      Swift release they were built with, is missing, installs them with apt (Debian, Ubuntu;
-#      refreshing its package lists first) or dnf (Fedora), which brings the system libraries they depend on. The package files come from --packages <folder>, else from
-#      packages/ beside this script, else they are downloaded (curl or wget) from the release address
-#      in install-info. When packages.sha256 is there, a file whose checksum does not match is refused.
-#   2. Copies <Name>.app into ~/Applications (or --to <folder>), replacing an older copy there after
-#      asking.
-#   3. Runs the applet's own Contents/Linux/install-applet.sh: --install-packages (the libraries the
-#      applet itself needs: a web view's WebKitGTK, ...), then --register (the app list, the file
+# It first works out what this machine needs and shows it on one screen, each package marked required
+# or optional with what it is for, and asks once (unless --yes). Then:
+#   1. Installs the packages in one root command (sudo in a terminal, pkexec without one, or directly
+#      as root), with apt (Debian, Ubuntu; refreshing its package lists first) or dnf (Fedora), which
+#      bring the system libraries they depend on:
+#      - required: the command-engine package (the system libraries Command Engine applets need) of at
+#        least the applet's engine version, and the Swift runtime package its programs load
+#        (command-engine-swift-<runtime version>, e.g. command-engine-swift-6.4) of at least the Swift
+#        release they were built with, when missing or older;
+#      - required: the distribution packages of the libraries the applet loads by name (libraries in
+#        install-info: a web view's WebKitGTK, ...) that are missing, as the applet's
+#        install-applet.sh --plan names them;
+#      - optional: for an applet with file services, the plug-in that shows them in this desktop's
+#        file manager (command-engine-files-nautilus, -dolphin or -thunar), unless --no-plugin or
+#        --no-register.
+#      The package files come from --packages <folder>, else from packages/ beside this script, else
+#      they are downloaded (curl or wget) from the release address in install-info. When
+#      packages.sha256 is there, a file whose checksum does not match is refused, and a plug-in it does
+#      not list is not offered (the release the archive was made from had none).
+#   2. Copies <Name>.app into ~/Applications (or --to <folder>), replacing an older copy there.
+#   3. Runs the applet's own Contents/Linux/install-applet.sh --register (the app list, the file
 #      managers' Services) unless --no-register.
-# Asks before installing or replacing anything, unless --yes. Installing packages needs root: sudo in a
-# terminal (pkexec without one), or run as root.
+#   4. When it installed the plug-in and that file manager is running (GNOME Files, Thunar), quits
+#      it, so that the next window it opens loads the plug-in; the screen says so beforehand.
 #
-# Usage: install.sh [--yes] [--packages <folder>] [--to <folder>] [--no-register]
+# Usage: install.sh [--yes] [--packages <folder>] [--to <folder>] [--no-register] [--no-plugin]
 # Exit status: 0 installed, 1 a step failed or was declined, 2 bad arguments or an incomplete archive.
 
 assume_yes=0
 packages_given=""
 destination=""
 register=1
+want_plugin=1
+usage() {
+    printf 'Usage: %s [--yes] [--packages <folder>] [--to <folder>] [--no-register] [--no-plugin]\n' "$0"
+}
 while [ $# -gt 0 ]; do
     case "$1" in
         --yes) assume_yes=1; shift ;;
         --no-register) register=0; shift ;;
+        --no-plugin) want_plugin=0; shift ;;
         --packages|--to)
             if [ $# -lt 2 ] || [ -z "$2" ]; then
                 printf 'install.sh: %s needs a folder\n' "$1" >&2
@@ -43,15 +57,16 @@ while [ $# -gt 0 ]; do
             shift 2
             ;;
         -h|--help)
-            printf 'Usage: %s [--yes] [--packages <folder>] [--to <folder>] [--no-register]\n' "$0"
-            printf '  --yes          install and replace without asking\n'
+            usage
+            printf '  --yes          install without asking\n'
             printf '  --packages     take the packages from this folder, not the download\n'
             printf '  --to           install the applet into this folder (default ~/Applications)\n'
             printf '  --no-register  do not add the applet to the app list and the Services menu\n'
+            printf '  --no-plugin    do not install the file manager plug-in that shows its Services\n'
             exit 0
             ;;
         *)
-            printf 'Usage: %s [--yes] [--packages <folder>] [--to <folder>] [--no-register]\n' "$0" >&2
+            usage >&2
             exit 2
             ;;
     esac
@@ -63,15 +78,21 @@ read_info() { # <key>
     /usr/bin/sed -n "s/^$1=//p" "$info" 2>/dev/null | /usr/bin/head -n 1
 }
 applet_name="$(read_info applet_name)"
+applet_version="$(read_info applet_version)"
 engine_version="$(read_info engine_version)"
 runtime_version="$(read_info runtime_version)"
 swift_version="$(read_info swift_version)"
 architecture="$(read_info architecture)"
 release_url="$(read_info release_url)"
+libraries="$(read_info libraries)"
+file_services="$(read_info file_services)"
 if [ -z "$applet_name" ] || [ -z "$engine_version" ] || [ -z "$runtime_version" ] || [ -z "$swift_version" ] || [ -z "$architecture" ]; then
     printf 'install.sh: no complete install-info beside this script (%s): unpack the whole archive\n' "$info" >&2
     exit 2
 fi
+# An archive made before install-info listed the applet's libraries: they are installed after the
+# copy, by the applet's install-applet.sh --install-packages, as before
+libraries_listed="$(/usr/bin/sed -n '/^libraries=/p' "$info" 2>/dev/null)"
 source_bundle="$here/$applet_name.app"
 if [ ! -x "$source_bundle/Contents/Linux/install-applet.sh" ]; then
     printf 'install.sh: no %s.app with its install-applet.sh beside this script\n' "$applet_name" >&2
@@ -82,24 +103,6 @@ if [ "$machine" != "$architecture" ]; then
     printf '%s is built for %s; this machine is %s. Download the %s archive instead.\n' "$applet_name" "$architecture" "$machine" "$machine" >&2
     exit 1
 fi
-
-# Asks <question> in the terminal, or takes --yes; returns 0 for yes
-confirm() { # <question>
-    if [ "$assume_yes" -eq 1 ]; then
-        return 0
-    fi
-    if [ ! -t 0 ]; then
-        printf '%s Not done: run this in a terminal to be asked, or with --yes.\n' "$1"
-        return 1
-    fi
-    local answer=""
-    printf '%s [y/N] ' "$1"
-    read -r answer
-    case "$answer" in
-        y|Y|yes|Yes) return 0 ;;
-    esac
-    return 1
-}
 
 # Whether version <have> is at least <need> (plain dotted numbers)
 version_at_least() { # <have> <need>
@@ -141,195 +144,443 @@ installed_version() { # <package>
     printf '%s' "${version%-*}"
 }
 
-# 1. The command-engine and Swift runtime packages
-engine_package="command-engine"
-runtime_package="command-engine-swift-$runtime_version"
 case "$architecture" in
     aarch64) deb_architecture="arm64" ;;
     x86_64) deb_architecture="amd64" ;;
     *) deb_architecture="$architecture" ;;
 esac
-if [ "$family" = "debian" ]; then
-    engine_file="command-engine_${engine_version}-1_${deb_architecture}.deb"
-    runtime_file="command-engine-swift-${runtime_version}_${swift_version}-1_${deb_architecture}.deb"
-elif [ "$family" = "fedora" ]; then
-    engine_file="command-engine-${engine_version}-1.${architecture}.rpm"
-    runtime_file="command-engine-swift-${runtime_version}-${swift_version}-1.${architecture}.rpm"
-else
+# The file name OMC's packaging scripts give <package> of <version>
+package_file() { # <package> <version>
+    if [ "$family" = "debian" ]; then
+        printf '%s_%s-1_%s.deb' "$1" "$2" "$deb_architecture"
+    else
+        printf '%s-%s-1.%s.rpm' "$1" "$2" "$architecture"
+    fi
+}
+if [ "$family" != "debian" ] && [ "$family" != "fedora" ]; then
     printf 'This installer knows Debian, Ubuntu and Fedora; this distribution is none of them.\n'
     printf 'Install the packages command-engine %s and command-engine-swift-%s with your package manager, then run\n' "$engine_version" "$runtime_version"
     printf '%s.app/Contents/Linux/install-applet.sh --check\n' "$applet_name"
     exit 1
 fi
+if [ "$family" = "debian" ]; then
+    manager=(/usr/bin/apt-get install -y)
+else
+    manager=(/usr/bin/dnf install -y)
+fi
+if [ ! -x "${manager[0]}" ]; then
+    printf 'No %s here\n' "${manager[0]}" >&2
+    exit 1
+fi
 
-needed_files=()
+# ---- What this machine needs -----------------------------------------------------------------
+
+# The screen's lines: "<what>|<required, optional or empty>|<what it is for>"
+screen_lines=()
+already=""          # what is installed already, for the screen
+notes=()            # what will not be done, for the screen
+needed_files=()     # required package files
+library_packages=() # distribution packages, by name
+
+engine_package="command-engine"
+runtime_package="command-engine-swift-$runtime_version"
 have_engine="$(installed_version "$engine_package")"
-if [ -z "$have_engine" ]; then
-    printf 'The command-engine package (the system libraries Command Engine applets need) is not installed.\n'
-    needed_files+=("$engine_file")
-elif ! version_at_least "$have_engine" "$engine_version"; then
-    printf 'The command-engine package %s is installed; %s needs %s or later.\n' "$have_engine" "$applet_name" "$engine_version"
-    needed_files+=("$engine_file")
+engine_current=0
+if [ -n "$have_engine" ]; then
+    version_at_least "$have_engine" "$engine_version"
+    if [ $? -eq 0 ]; then
+        engine_current=1
+    fi
+fi
+if [ "$engine_current" -eq 1 ]; then
+    already="$engine_package $have_engine"
+else
+    needed_files+=("$(package_file "$engine_package" "$engine_version")")
+    purpose="the system libraries Command Engine applets run on"
+    if [ -n "$have_engine" ]; then
+        purpose="$purpose (replaces $have_engine)"
+    fi
+    screen_lines+=("$engine_package $engine_version|required|$purpose")
 fi
 have_runtime="$(installed_version "$runtime_package")"
-if [ -z "$have_runtime" ]; then
-    printf 'The Swift %s runtime (%s) is not installed.\n' "$runtime_version" "$runtime_package"
-    needed_files+=("$runtime_file")
-elif ! version_at_least "$have_runtime" "$swift_version"; then
-    printf 'The Swift runtime %s is installed; %s needs %s or later.\n' "$have_runtime" "$applet_name" "$swift_version"
-    needed_files+=("$runtime_file")
+runtime_current=0
+if [ -n "$have_runtime" ]; then
+    version_at_least "$have_runtime" "$swift_version"
+    if [ $? -eq 0 ]; then
+        runtime_current=1
+    fi
+fi
+if [ "$runtime_current" -eq 1 ]; then
+    already="${already:+$already, }$runtime_package $have_runtime"
+else
+    needed_files+=("$(package_file "$runtime_package" "$swift_version")")
+    purpose="the Swift runtime $applet_name's programs load"
+    if [ -n "$have_runtime" ]; then
+        purpose="$purpose (replaces $have_runtime)"
+    fi
+    screen_lines+=("$runtime_package $swift_version|required|$purpose")
 fi
 
-if [ ${#needed_files[@]} -gt 0 ]; then
-    # Where the files come from: --packages, packages/ beside this script, or a download
-    package_folder=""
+# The applet's libraries and this desktop's file manager plug-in, as the applet's own script sees
+# them (it runs nothing of the bundle's, so it works before the packages are installed)
+library_list=()
+read -r -a library_list <<< "$libraries"
+plan="$(/bin/bash "$source_bundle/Contents/Linux/install-applet.sh" --plan "${library_list[@]}")"
+status=$?
+if [ "$status" -ne 0 ]; then
+    printf 'install.sh: %s.app/Contents/Linux/install-applet.sh --plan failed (status %s)\n' "$applet_name" "$status" >&2
+    exit 1
+fi
+unknown_libraries=""
+plugin_state=""
+plugin_package=""
+plugin_manager=""
+while IFS=' ' read -r kind first second rest; do
+    case "$kind" in
+        library)
+            if [ "$second" = "-" ]; then
+                unknown_libraries="$unknown_libraries $first"
+                continue
+            fi
+            case " ${library_packages[*]} " in
+                *" $second "*) continue ;;
+            esac
+            library_packages+=("$second")
+            screen_lines+=("$second|required|$first, which $applet_name uses")
+            ;;
+        plugin)
+            plugin_state="$first"
+            plugin_package="$second"
+            plugin_manager="$rest"
+            ;;
+    esac
+done <<< "$plan"
+if [ -n "$unknown_libraries" ]; then
+    notes+=("$applet_name uses${unknown_libraries}, and no package is known for it here: install it with the system's package manager.")
+fi
+
+# The plug-in: only for an applet with file services that is registered (its Services listed)
+plugin_file=""
+if [ "$file_services" = "yes" ] && [ "$register" -eq 1 ]; then
+    case "$plugin_state" in
+        installed) already="${already:+$already, }$plugin_package" ;;
+        missing)
+            if [ "$want_plugin" -eq 1 ]; then
+                plugin_file="$(package_file "$plugin_package" "$engine_version")"
+            else
+                notes+=("Left out (--no-plugin): $plugin_package; $plugin_manager shows no Services for $applet_name without it.")
+            fi
+            ;;
+        none) notes+=("$plugin_manager has no file manager Command Engine has a plug-in for: $applet_name's Services are not in a menu.") ;;
+    esac
+fi
+
+# Where the package files come from: --packages, packages/ beside this script, or a download
+package_folder=""
+download=0
+checksums="$here/packages.sha256"
+# Whether packages.sha256 lists <file>
+checksum_listed() { # <file>
+    local listed="$(/usr/bin/awk -v name="$1" '$2 == name { print $2 }' "$checksums" 2>/dev/null)"
+    [ -n "$listed" ]
+}
+if [ ${#needed_files[@]} -gt 0 ] || [ -n "$plugin_file" ]; then
     if [ -n "$packages_given" ]; then
         package_folder="$(CDPATH= cd -P -- "$packages_given" 2>/dev/null && pwd)"
         if [ -z "$package_folder" ]; then
             printf 'No packages folder %s\n' "$packages_given" >&2
             exit 2
         fi
-    elif [ -d "$here/packages" ]; then
-        package_folder="$here/packages"
-        # An archive made with only one format's packages (the .deb files, say) has not got this
-        # machine's: then they are downloaded, checked against packages.sha256 all the same
         for file in "${needed_files[@]}"; do
             if [ ! -f "$package_folder/$file" ]; then
-                printf 'No %s in %s: downloading instead.\n' "$file" "$package_folder"
+                printf 'No %s in %s\n' "$file" "$package_folder" >&2
+                exit 1
+            fi
+        done
+    elif [ -d "$here/packages" ]; then
+        # An archive made with only one format's packages (the .deb files, say) has not got this
+        # machine's: then they are downloaded, checked against packages.sha256 all the same
+        package_folder="$here/packages"
+        for file in "${needed_files[@]}"; do
+            if [ ! -f "$package_folder/$file" ]; then
                 package_folder=""
                 break
             fi
         done
     fi
     if [ -z "$package_folder" ]; then
-        case "$release_url" in
-            https://*) ;;
-            *)
-                printf 'No packages beside this script and no https release address in install-info: get %s and run with --packages <folder>\n' "${needed_files[*]}" >&2
-                exit 1
-                ;;
-        esac
-        downloader=""
-        if [ -x /usr/bin/curl ]; then
-            downloader="curl"
-        elif [ -x /usr/bin/wget ]; then
-            downloader="wget"
-        else
-            printf 'Neither curl nor wget is installed. Download these into a folder and run with --packages <folder>:\n' >&2
-            for file in "${needed_files[@]}"; do
-                printf '  %s/%s\n' "$release_url" "$file" >&2
-            done
-            exit 1
-        fi
-        if ! confirm "Download ${needed_files[*]} from $release_url?"; then
-            exit 1
-        fi
-        package_folder="$(/usr/bin/mktemp -d "${TMPDIR:-/tmp}/command-engine-packages.XXXXXX")"
-        status=$?
-        if [ "$status" -ne 0 ] || [ -z "$package_folder" ]; then
-            printf 'Cannot make a download folder\n' >&2
-            exit 1
-        fi
-        # The downloads go when the script ends, installed or not
-        download_folder="$package_folder"
-        trap '/bin/rm -rf -- "$download_folder"' EXIT
-        for file in "${needed_files[@]}"; do
-            printf 'Downloading %s\n' "$file"
-            if [ "$downloader" = "curl" ]; then
-                /usr/bin/curl --fail --location --proto '=https' --tlsv1.2 --silent --show-error --output "$package_folder/$file" "$release_url/$file"
-                status=$?
-            else
-                /usr/bin/wget --quiet --https-only --output-document="$package_folder/$file" "$release_url/$file"
-                status=$?
-            fi
-            if [ "$status" -ne 0 ]; then
-                printf 'Cannot download %s/%s (%s status %s)\n' "$release_url" "$file" "$downloader" "$status" >&2
-                exit 1
-            fi
-        done
+        download=1
     fi
+fi
+if [ -n "$plugin_file" ]; then
+    plugin_missing_from=""
+    if [ "$download" -eq 0 ]; then
+        if [ ! -f "$package_folder/$plugin_file" ]; then
+            plugin_missing_from="$package_folder has no $plugin_file"
+        fi
+    elif [ -f "$checksums" ]; then
+        checksum_listed "$plugin_file"
+        if [ $? -ne 0 ]; then
+            plugin_missing_from="The release this archive was made from had no $plugin_package for this system"
+        fi
+    fi
+    if [ -n "$plugin_missing_from" ]; then
+        notes+=("$plugin_missing_from: $plugin_manager shows no Services for $applet_name until it is installed.")
+        plugin_file=""
+    else
+        screen_lines+=("$plugin_package|optional|shows $applet_name's Services in $plugin_manager (leave out: --no-plugin)")
+    fi
+fi
+if [ ${#needed_files[@]} -eq 0 ] && [ -z "$plugin_file" ]; then
+    download=0
+fi
+downloader=""
+if [ "$download" -eq 1 ]; then
+    case "$release_url" in
+        https://*) ;;
+        *)
+            printf 'No packages beside this script and no https release address in install-info: get %s and run with --packages <folder>\n' "${needed_files[*]} $plugin_file" >&2
+            exit 1
+            ;;
+    esac
+    if [ -x /usr/bin/curl ]; then
+        downloader="curl"
+    elif [ -x /usr/bin/wget ]; then
+        downloader="wget"
+    else
+        printf 'Neither curl nor wget is installed. Download these into a folder and run with --packages <folder>:\n' >&2
+        for file in "${needed_files[@]}" $plugin_file; do
+            printf '  %s/%s\n' "$release_url" "$file" >&2
+        done
+        exit 1
+    fi
+fi
 
-    for file in "${needed_files[@]}"; do
-        if [ ! -f "$package_folder/$file" ]; then
-            printf 'No %s in %s\n' "$file" "$package_folder" >&2
+# Who runs the package manager as root
+root_needed=0
+if [ ${#needed_files[@]} -gt 0 ] || [ -n "$plugin_file" ] || [ ${#library_packages[@]} -gt 0 ]; then
+    root_needed=1
+fi
+uid="$(/usr/bin/id -u)"
+runner=()
+root_how=""
+root_missing=0
+if [ "$root_needed" -eq 1 ]; then
+    if [ "$uid" = "0" ]; then
+        root_how="as root"
+    elif [ -t 0 ] && [ -x /usr/bin/sudo ]; then
+        runner=(/usr/bin/sudo)
+        root_how="as root: sudo asks for your password"
+    elif [ -x /usr/bin/pkexec ]; then
+        runner=(/usr/bin/pkexec)
+        root_how="as root: pkexec asks for your password"
+    else
+        root_missing=1
+        root_how="as root"
+    fi
+fi
+
+# The applet's folder
+if [ -z "$destination" ]; then
+    destination="$HOME/Applications"
+fi
+destination_shown="$destination"
+existing_folder="$(CDPATH= cd -P -- "$destination" 2>/dev/null && pwd)"
+if [ -n "$existing_folder" ]; then
+    destination_shown="$existing_folder"
+fi
+copy_text="copied into $destination_shown"
+if [ "$destination_shown/$applet_name.app" = "$source_bundle" ]; then
+    copy_text="already in $destination_shown"
+elif [ -e "$destination_shown/$applet_name.app" ] || [ -L "$destination_shown/$applet_name.app" ]; then
+    copy_text="$copy_text, replacing the copy there"
+fi
+screen_lines+=("$applet_name.app||$copy_text")
+if [ "$register" -eq 1 ]; then
+    if [ "$file_services" = "yes" ]; then
+        screen_lines+=("App list||adds $applet_name to the app list, and lists its Services for the file manager")
+    else
+        screen_lines+=("App list||adds $applet_name to the app list")
+    fi
+fi
+
+# A file manager loads its plug-ins when it starts: one running now is quit after the install, when
+# it has a command for that (GNOME Files and Thunar: -q), so the next window it opens has the plug-in
+quit_program=""
+if [ -n "$plugin_file" ]; then
+    case "$plugin_package" in
+        command-engine-files-nautilus) quit_program="nautilus" ;;
+        command-engine-files-thunar) quit_program="thunar" ;;
+    esac
+fi
+if [ -n "$quit_program" ] && [ -x "/usr/bin/$quit_program" ] && [ -x /usr/bin/pgrep ]; then
+    running="$(/usr/bin/pgrep -u "$uid" -x "$quit_program" 2>/dev/null)"
+    if [ -n "$running" ]; then
+        screen_lines+=("$plugin_manager||quits after the install, to load the plug-in: its open windows close")
+    else
+        quit_program=""
+    fi
+else
+    quit_program=""
+fi
+
+# ---- The screen, and the one question ----------------------------------------------------------
+
+printf '\n%s %s for Linux (%s)\n\n' "$applet_name" "${applet_version:-}" "$architecture"
+printf 'This installs:\n'
+for line in "${screen_lines[@]}"; do
+    what="${line%%|*}"
+    rest="${line#*|}"
+    kind="${rest%%|*}"
+    purpose="${rest#*|}"
+    printf '  %-32s %-9s %s\n' "$what" "$kind" "$purpose"
+done
+if [ -n "$already" ]; then
+    printf '\nAlready installed: %s\n' "$already"
+fi
+for note in "${notes[@]}"; do
+    printf '\n%s\n' "$note"
+done
+if [ "$root_needed" -eq 1 ]; then
+    source_text=""
+    if [ ${#needed_files[@]} -gt 0 ] || [ -n "$plugin_file" ]; then
+        if [ "$download" -eq 1 ]; then
+            source_text="The packages are downloaded from $release_url"
+        else
+            source_text="The packages are taken from $package_folder"
+        fi
+        if [ -f "$checksums" ]; then
+            source_text="$source_text and checked against this archive's checksums"
+        fi
+        source_text="$source_text. "
+    fi
+    if [ "$family" = "debian" ]; then
+        printf '\n%sapt-get installs them, after refreshing its package lists, %s.\n' "$source_text" "$root_how"
+    else
+        printf '\n%sdnf installs them %s.\n' "$source_text" "$root_how"
+    fi
+fi
+printf '\n'
+if [ "$root_missing" -eq 1 ]; then
+    printf 'Nothing was installed: installing the packages needs root. Run ./install.sh in a terminal, where sudo asks for your password, or as root.\n'
+    exit 1
+fi
+if [ "$assume_yes" -ne 1 ]; then
+    if [ ! -t 0 ]; then
+        printf 'Nothing was installed: run ./install.sh in a terminal to be asked, or with --yes.\n'
+        exit 1
+    fi
+    answer=""
+    printf 'Install? [Y/n] '
+    read -r answer
+    read_status=$?
+    if [ "$read_status" -ne 0 ]; then
+        printf '\nNothing was installed.\n'
+        exit 1
+    fi
+    case "$answer" in
+        ""|y|Y|yes|Yes|YES) ;;
+        *)
+            printf 'Nothing was installed.\n'
+            exit 1
+            ;;
+    esac
+fi
+
+# ---- 1. The packages ---------------------------------------------------------------------------
+
+if [ "$download" -eq 1 ]; then
+    package_folder="$(/usr/bin/mktemp -d "${TMPDIR:-/tmp}/command-engine-packages.XXXXXX")"
+    status=$?
+    if [ "$status" -ne 0 ] || [ -z "$package_folder" ]; then
+        printf 'Cannot make a download folder\n' >&2
+        exit 1
+    fi
+    # The downloads go when the script ends, installed or not
+    download_folder="$package_folder"
+    trap '/bin/rm -rf -- "$download_folder"' EXIT
+    # The folder and the files readable by others: apt reads a local package as its own unprivileged
+    # user, _apt, and one that user cannot read it reads as root instead, with a notice. Only this
+    # user can write to them; the files are public packages, checked against packages.sha256 before
+    # they are installed.
+    /bin/chmod 755 "$package_folder"
+    status=$?
+    if [ "$status" -ne 0 ]; then
+        printf 'Cannot set the mode of %s\n' "$package_folder" >&2
+        exit 1
+    fi
+    for file in "${needed_files[@]}" $plugin_file; do
+        printf 'Downloading %s\n' "$file"
+        if [ "$downloader" = "curl" ]; then
+            /usr/bin/curl --fail --location --proto '=https' --tlsv1.2 --silent --show-error --output "$package_folder/$file" "$release_url/$file"
+            status=$?
+        else
+            /usr/bin/wget --quiet --https-only --output-document="$package_folder/$file" "$release_url/$file"
+            status=$?
+        fi
+        if [ "$status" -ne 0 ]; then
+            if [ "$file" = "$plugin_file" ]; then
+                printf 'Cannot download %s/%s (%s status %s): going on without the %s plug-in.\n' "$release_url" "$file" "$downloader" "$status" "$plugin_manager"
+                plugin_file=""
+                continue
+            fi
+            printf 'Cannot download %s/%s (%s status %s)\n' "$release_url" "$file" "$downloader" "$status" >&2
             exit 1
         fi
-        # The checksum the archive was made with, when it has one for this file
-        if [ -f "$here/packages.sha256" ]; then
-            expected="$(/usr/bin/awk -v name="$file" '$2 == name { print $1 }' "$here/packages.sha256")"
-            if [ -n "$expected" ]; then
-                actual="$(/usr/bin/sha256sum -- "$package_folder/$file" | /usr/bin/cut -d ' ' -f 1)"
-                if [ "$actual" != "$expected" ]; then
-                    printf 'Refused: %s does not match the checksum this archive was made with\n' "$package_folder/$file" >&2
-                    exit 1
-                fi
-                printf 'Checked: %s\n' "$file"
-            else
-                printf 'Not checked (no checksum for it in packages.sha256): %s\n' "$file"
-            fi
-        else
-            printf 'Not checked (the archive has no packages.sha256): %s\n' "$file"
+        /bin/chmod 644 "$package_folder/$file"
+        status=$?
+        if [ "$status" -ne 0 ]; then
+            printf 'Cannot set the mode of %s\n' "$package_folder/$file" >&2
+            exit 1
         fi
     done
+fi
 
+install_items=()
+for file in "${needed_files[@]}" $plugin_file; do
+    if [ ! -f "$package_folder/$file" ]; then
+        printf 'No %s in %s\n' "$file" "$package_folder" >&2
+        exit 1
+    fi
+    # The checksum the archive was made with, when it has one for this file
+    if [ -f "$checksums" ]; then
+        expected="$(/usr/bin/awk -v name="$file" '$2 == name { print $1 }' "$checksums")"
+        if [ -n "$expected" ]; then
+            actual="$(/usr/bin/sha256sum -- "$package_folder/$file" | /usr/bin/cut -d ' ' -f 1)"
+            if [ "$actual" != "$expected" ]; then
+                printf 'Refused: %s does not match the checksum this archive was made with. Nothing was installed.\n' "$package_folder/$file" >&2
+                exit 1
+            fi
+        else
+            printf 'Not checked (no checksum for it in packages.sha256): %s\n' "$file"
+        fi
+    fi
+    install_items+=("$package_folder/$file")
+done
+install_items+=("${library_packages[@]}")
+
+if [ ${#install_items[@]} -gt 0 ]; then
     # apt installs from the package lists this machine last fetched; lists a few days old name
     # dependency versions the mirrors have since replaced, and the install fails with 404s. So on
     # Debian and Ubuntu the lists are refreshed first (apt-get update), in the same root command so
-    # pkexec asks once. A failed refresh (offline, a broken extra repository) leaves the old lists, and
-    # the install is still tried. dnf refreshes its own metadata when it is old.
-    refresh_first=0
-    if [ "$family" = "debian" ]; then
-        manager=(/usr/bin/apt-get install -y)
-        refresh_first=1
-    else
-        manager=(/usr/bin/dnf install -y)
-    fi
-    if [ ! -x "${manager[0]}" ]; then
-        printf 'No %s here\n' "${manager[0]}" >&2
-        exit 1
-    fi
-    install_paths=()
-    for file in "${needed_files[@]}"; do
-        install_paths+=("$package_folder/$file")
-    done
+    # sudo or pkexec asks once. A failed refresh (offline, a broken extra repository) leaves the old
+    # lists, and the install is still tried. dnf refreshes its own metadata when it is old.
     root_command=("${manager[@]}")
-    as_root="${manager[*]} ${install_paths[*]}"
-    steps="${manager[0]##*/}"
-    if [ "$refresh_first" -eq 1 ]; then
+    as_root="${manager[*]} ${install_items[*]}"
+    if [ "$family" = "debian" ]; then
         root_command=(/bin/sh -c "$apt_refresh_then_run" sh "${manager[@]}")
         as_root="/usr/bin/apt-get update, then $as_root"
-        steps="apt-get update, then apt-get install"
     fi
-    if ! confirm "Install ${needed_files[*]} ($steps, as root)?"; then
-        exit 1
-    fi
-    uid="$(/usr/bin/id -u)"
-    runner=()
-    if [ "$uid" = "0" ]; then
-        runner=()
-    elif [ -t 0 ] && [ -x /usr/bin/sudo ]; then
-        runner=(/usr/bin/sudo)
-    elif [ -x /usr/bin/pkexec ]; then
-        runner=(/usr/bin/pkexec)
-    else
-        printf 'Installing needs root: run as root: %s\n' "$as_root" >&2
-        exit 1
-    fi
-    "${runner[@]}" "${root_command[@]}" "${install_paths[@]}"
+    "${runner[@]}" "${root_command[@]}" "${install_items[@]}"
     status=$?
     if [ "$status" -ne 0 ]; then
         printf 'The installation failed (status %s). As root: %s\n' "$status" "$as_root" >&2
         exit 1
     fi
-    printf 'Installed: %s\n' "${needed_files[*]}"
-else
-    printf 'The command-engine package %s and the Swift %s runtime are installed.\n' "$have_engine" "$runtime_version"
 fi
 
-# 2. The applet, into its folder
-if [ -z "$destination" ]; then
-    destination="$HOME/Applications"
-fi
+# ---- 2. The applet, into its folder ------------------------------------------------------------
+
 /bin/mkdir -p -- "$destination"
 status=$?
 if [ "$status" -ne 0 ]; then
@@ -342,17 +593,12 @@ if [ -z "$destination_folder" ]; then
     exit 1
 fi
 installed_bundle="$destination_folder/$applet_name.app"
-if [ "$installed_bundle" = "$source_bundle" ]; then
-    printf '%s.app is already in %s\n' "$applet_name" "$destination_folder"
-else
+if [ "$installed_bundle" != "$source_bundle" ]; then
     if [ -e "$installed_bundle" ] || [ -L "$installed_bundle" ]; then
-        if ! confirm "Replace $installed_bundle?"; then
-            exit 1
-        fi
         /bin/rm -rf -- "$installed_bundle"
         status=$?
         if [ "$status" -ne 0 ]; then
-            printf 'Cannot remove %s\n' "$installed_bundle" >&2
+            printf 'Cannot remove the old %s\n' "$installed_bundle" >&2
             exit 1
         fi
     fi
@@ -362,30 +608,51 @@ else
         printf 'Cannot copy %s.app into %s\n' "$applet_name" "$destination_folder" >&2
         exit 1
     fi
-    printf 'Copied %s.app into %s\n' "$applet_name" "$destination_folder"
 fi
 
-# 3. The applet's own libraries and its place on the desktop
+# ---- 3. Its place on the desktop ---------------------------------------------------------------
+
 applet_installer="$installed_bundle/Contents/Linux/install-applet.sh"
 result=0
-if [ "$assume_yes" -eq 1 ]; then
-    /bin/bash "$applet_installer" --install-packages --yes
-    status=$?
-else
-    /bin/bash "$applet_installer" --install-packages
-    status=$?
+if [ -z "$libraries_listed" ]; then
+    if [ "$assume_yes" -eq 1 ]; then
+        /bin/bash "$applet_installer" --install-packages --yes
+        status=$?
+    else
+        /bin/bash "$applet_installer" --install-packages
+        status=$?
+    fi
+    if [ "$status" -ne 0 ]; then
+        result=1
+    fi
 fi
-if [ "$status" -ne 0 ]; then
-    printf 'Some libraries %s needs are still missing (above); it may start without them.\n' "$applet_name"
+if [ -n "$unknown_libraries" ]; then
     result=1
 fi
 if [ "$register" -eq 1 ]; then
-    /bin/bash "$applet_installer" --register
+    # Its messages only when it fails: what it adds is on the screen above
+    register_output="$(/bin/bash "$applet_installer" --register 2>&1)"
     status=$?
     if [ "$status" -ne 0 ]; then
+        printf '%s\n' "$register_output"
         printf 'Adding %s to the app list failed (above).\n' "$applet_name"
         result=1
     fi
 fi
-printf '%s is installed: %s\n' "$applet_name" "$installed_bundle"
+
+printf '\n%s is installed: %s\n' "$applet_name" "$installed_bundle"
+if [ -n "$unknown_libraries" ]; then
+    printf 'Still missing:%s (see above); %s may start without it.\n' "$unknown_libraries" "$applet_name"
+fi
+if [ -n "$plugin_file" ]; then
+    if [ -n "$quit_program" ]; then
+        "/usr/bin/$quit_program" -q > /dev/null 2>&1
+        status=$?
+        if [ "$status" -ne 0 ]; then
+            printf '%s did not quit (status %s): it shows %s'"'"'s Services once you close its windows.\n' "$plugin_manager" "$status" "$applet_name"
+        fi
+    elif [ "$plugin_package" = "command-engine-files-dolphin" ]; then
+        printf 'Dolphin shows %s'"'"'s Services in the windows it opens after you close all of its windows.\n' "$applet_name"
+    fi
+fi
 exit "$result"

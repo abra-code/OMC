@@ -38,6 +38,13 @@
 #                 no longer there: the engine registers this copy without asking), "other" (another
 #                 copy that is there owns it: nothing is done), "none" (not on the app list: the
 #                 engine asks), or "declined" (not on it, and the user answered Never).
+#   --plan [<soname>...]
+#                 for install.sh, which runs it before the command-engine packages may be there
+#                 (it runs nothing of the bundle's), changing nothing: a line for each <soname> this
+#                 machine has not got, "library <soname> <package>", or "library <soname> -" when no
+#                 package is known for it here; then this desktop's file manager plug-in,
+#                 "plugin installed|missing <package> <file manager>", or
+#                 "plugin none - <desktop>" when the desktop has no file manager with one.
 #   --decline     remembers the answer Never (do not ask again): the applet's setting CommandEngineDesktopPrompt =
 #                 never, in its own settings domain (its bundle identifier; the Support folder's
 #                 defaults tool). --register still works; the setting only stops the question.
@@ -47,15 +54,19 @@
 
 mode="$1"
 assume_yes=0
-if [ $# -eq 2 ] && [ "$1" = "--install-packages" ] && [ "$2" = "--yes" ]; then
+plan_sonames=()
+if [ "$1" = "--plan" ]; then
+    shift
+    plan_sonames=("$@")
+elif [ $# -eq 2 ] && [ "$1" = "--install-packages" ] && [ "$2" = "--yes" ]; then
     assume_yes=1
 elif [ $# -ne 1 ]; then
     mode=""
 fi
 case "$mode" in
-    --check|--register|--unregister|--status|--decline|--install-packages) ;;
+    --check|--register|--unregister|--status|--decline|--install-packages|--plan) ;;
     *)
-        printf 'Usage: %s --check | --install-packages [--yes] | --register | --unregister | --status | --decline\n' "$0" >&2
+        printf 'Usage: %s --check | --install-packages [--yes] | --register | --unregister | --status | --decline | --plan [<soname>...]\n' "$0" >&2
         exit 2
         ;;
 esac
@@ -213,29 +224,39 @@ has_file_services() {
 }
 
 # This desktop's file manager plug-in for applet services: prints the file manager's name and the
-# plug-in's package; returns 0 when the plug-in is installed, 1 when not, 2 when this desktop has no
-# file manager Command Engine has a plug-in for
+# plug-in's package, and sets plugin_manager (the file manager's name, or the desktop's when it has
+# none) and plugin_package (empty when none); returns 0 when the plug-in is installed, 1 when not,
+# 2 when this desktop has no file manager Command Engine has a plug-in for. The variables are set
+# only when it is not run in a $( ).
+plugin_manager=""
+plugin_package=""
 file_manager_plugin() {
     local desktop="$XDG_CURRENT_DESKTOP"
     local pattern
+    plugin_package=""
     case ":$desktop:" in
         *:GNOME:*|*:Unity:*|*:ubuntu:*)
-            printf 'GNOME Files (package command-engine-files-nautilus)'
+            plugin_manager="GNOME Files"
+            plugin_package="command-engine-files-nautilus"
             pattern="nautilus/extensions-4/libcommand-services-nautilus.so"
             ;;
         *:KDE:*)
-            printf 'Dolphin (package command-engine-files-dolphin)'
+            plugin_manager="Dolphin"
+            plugin_package="command-engine-files-dolphin"
             pattern="qt6/plugins/kf6/kfileitemaction/command-services-dolphin.so"
             ;;
         *:XFCE:*)
-            printf 'Thunar (package command-engine-files-thunar)'
+            plugin_manager="Thunar"
+            plugin_package="command-engine-files-thunar"
             pattern="thunarx-3/libcommand-services-thunar.so"
             ;;
         *)
-            printf '%s' "${desktop:-this desktop}"
+            plugin_manager="${desktop:-this desktop}"
+            printf '%s' "$plugin_manager"
             return 2
             ;;
     esac
+    printf '%s (package %s)' "$plugin_manager" "$plugin_package"
     local plugin
     for plugin in /usr/lib/*/"$pattern" /usr/lib64/"$pattern" /usr/lib/"$pattern"; do
         if [ -f "$plugin" ]; then
@@ -764,11 +785,29 @@ case "$mode" in
         if [ "$services_status" -ne 0 ]; then
             exit 0
         fi
-        plugin_text="$(file_manager_plugin)"
+        file_manager_plugin > /dev/null
         plugin_status=$?
         case "$plugin_status" in
-            1) printf 'Note: the file manager shows no Services until %s is installed\n' "$plugin_text" ;;
-            2) printf 'Note: %s has no file manager Command Engine has a plug-in for: no Services menu\n' "$plugin_text" ;;
+            1) printf 'Note: %s shows %s'"'"'s Services once its plug-in, the package %s, is installed\n' "$plugin_manager" "$name" "$plugin_package" ;;
+            2) printf 'Note: %s has no file manager Command Engine has a plug-in for: no Services menu\n' "$plugin_manager" ;;
+        esac
+        exit 0
+        ;;
+    --plan)
+        cache="$(library_cache)"
+        for soname in "${plan_sonames[@]}"; do
+            if [ -z "$soname" ] || soname_found "$cache" "$soname"; then
+                continue
+            fi
+            package="$(library_package "$soname")"
+            printf 'library %s %s\n' "$soname" "${package:--}"
+        done
+        file_manager_plugin > /dev/null
+        plugin_status=$?
+        case "$plugin_status" in
+            0) printf 'plugin installed %s %s\n' "$plugin_package" "$plugin_manager" ;;
+            1) printf 'plugin missing %s %s\n' "$plugin_package" "$plugin_manager" ;;
+            *) printf 'plugin none - %s\n' "$plugin_manager" ;;
         esac
         exit 0
         ;;
