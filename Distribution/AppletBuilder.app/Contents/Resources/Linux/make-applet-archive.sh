@@ -13,16 +13,20 @@
 #                    version they load (6.4: the command-engine-swift-6.4 package, which takes the
 #                    compatible 6.4.x releases), the architecture, and the address the packages are
 #                    downloaded from
-#   packages.sha256  with --packages: the SHA-256 of each package install.sh may use;
-#                    install.sh refuses a package that does not match
+#   packages.sha256  with --packages or --download-checksums: the SHA-256 of each package install.sh
+#                    may use; install.sh refuses a package that does not match
 #   packages/        with --include-packages: those packages themselves, so nothing is downloaded
 #   README.txt       how to install
 #
-# Usage: make-applet-archive.sh [--packages <folder>] [--include-packages] [--release-url <url>]
-#                               [--allow-debug-engine] <applet>.app <output folder>
+# Usage: make-applet-archive.sh [--packages <folder> | --download-checksums] [--include-packages]
+#                               [--release-url <url>] [--allow-debug-engine] <applet>.app <output folder>
 #   --packages          a folder holding the packages of the applet's engine release (command-engine
 #                       and command-engine-swift-<runtime version>, .deb and/or .rpm, as OMC's
 #                       release publishes them); their checksums go into the archive
+#   --download-checksums  takes the checksums from the release instead: <file>.sha256 beside each
+#                       package at the release address, as OMC's release publishes them; every
+#                       package install.sh may use must have one. Pins the packages as they are
+#                       when the archive is made, without downloading them
 #   --include-packages  also copies those packages into the archive (needs --packages)
 #   --release-url       where install.sh downloads the packages from (default: OMC's GitHub release
 #                       of the engine version, https://github.com/abra-code/OMC/releases/download/v<version>)
@@ -37,6 +41,7 @@ umask 022
 
 packages_folder=""
 include_packages=0
+download_checksums=0
 release_url=""
 allow_debug_engine=0
 arguments=()
@@ -54,6 +59,7 @@ while [ $# -gt 0 ]; do
             fi
             shift 2
             ;;
+        --download-checksums) download_checksums=1; shift ;;
         --include-packages) include_packages=1; shift ;;
         --allow-debug-engine) allow_debug_engine=1; shift ;;
         -*)
@@ -64,11 +70,15 @@ while [ $# -gt 0 ]; do
     esac
 done
 if [ ${#arguments[@]} -ne 2 ]; then
-    printf 'Usage: %s [--packages <folder>] [--include-packages] [--release-url <url>] [--allow-debug-engine] <applet>.app <output folder>\n' "$0" >&2
+    printf 'Usage: %s [--packages <folder> | --download-checksums] [--include-packages] [--release-url <url>] [--allow-debug-engine] <applet>.app <output folder>\n' "$0" >&2
     exit 2
 fi
 if [ "$include_packages" -eq 1 ] && [ -z "$packages_folder" ]; then
     printf 'make-applet-archive.sh: --include-packages needs --packages <folder>\n' >&2
+    exit 2
+fi
+if [ "$download_checksums" -eq 1 ] && [ -n "$packages_folder" ]; then
+    printf 'make-applet-archive.sh: --download-checksums and --packages are alternatives\n' >&2
     exit 2
 fi
 
@@ -209,6 +219,55 @@ if [ -n "$packages_folder" ]; then
     fi
 fi
 
+# --download-checksums: each package's <file>.sha256 from the release address, one line
+# "<SHA-256>  <file>", checked to name that file
+downloaded_checksums=""
+if [ "$download_checksums" -eq 1 ]; then
+    downloader=""
+    if [ -x /usr/bin/curl ]; then
+        downloader="curl"
+    elif [ -x /usr/bin/wget ]; then
+        downloader="wget"
+    else
+        printf 'Neither curl nor wget is installed: --download-checksums needs one\n' >&2
+        exit 1
+    fi
+    for file in $package_files; do
+        if [ "$downloader" = "curl" ]; then
+            line="$(/usr/bin/curl --fail --location --proto '=https' --tlsv1.2 --silent --show-error "$release_url/$file.sha256")"
+            status=$?
+        else
+            line="$(/usr/bin/wget --quiet --https-only --output-document=- "$release_url/$file.sha256")"
+            status=$?
+        fi
+        if [ "$status" -ne 0 ]; then
+            printf 'Cannot download %s (%s status %s): is %s the release of engine %s?\n' "$release_url/$file.sha256" "$downloader" "$status" "$release_url" "$engine_version" >&2
+            exit 1
+        fi
+        sum="${line%%  *}"
+        listed="${line#*  }"
+        case "$line" in
+            *"
+"*)
+                printf '%s has more than one line\n' "$release_url/$file.sha256" >&2
+                exit 1
+                ;;
+        esac
+        case "$sum" in
+            *[!0-9a-f]*|"")
+                printf '%s does not start with a SHA-256: %s\n' "$release_url/$file.sha256" "$line" >&2
+                exit 1
+                ;;
+        esac
+        if [ ${#sum} -ne 64 ] || [ "$listed" != "$file" ]; then
+            printf '%s is not the SHA-256 of %s: %s\n' "$release_url/$file.sha256" "$file" "$line" >&2
+            exit 1
+        fi
+        downloaded_checksums="$downloaded_checksums$sum  $file
+"
+    done
+fi
+
 /bin/mkdir -p -- "$output"
 status=$?
 if [ "$status" -ne 0 ]; then
@@ -267,6 +326,14 @@ status=$?
 if [ "$status" -ne 0 ]; then
     printf 'Cannot write %s\n' "$folder/install-info" >&2
     exit 1
+fi
+if [ -n "$downloaded_checksums" ]; then
+    printf '%s' "$downloaded_checksums" > "$folder/packages.sha256"
+    status=$?
+    if [ "$status" -ne 0 ]; then
+        printf 'Cannot write %s\n' "$folder/packages.sha256" >&2
+        exit 1
+    fi
 fi
 if [ -n "$found_packages" ]; then
     : > "$folder/packages.sha256"

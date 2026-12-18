@@ -38,6 +38,19 @@ MyApplet.app/Contents/Linux/install-applet.sh --unregister
 
 An applet that uses a WebView or a Map needs WebKitGTK or libshumate. AppletBuilder writes these needs into the Info.plist key `CommandEngineLinuxRequires` at each build, and `--install-packages` installs them.
 
+### Distributing an applet
+
+An applet for Linux is published as an archive per architecture, `<Name>-<version>-linux-<arch>.tar.gz` (`x86_64`, `aarch64`), holding the applet and `install.sh`. The user unpacks it and runs `./install.sh`, which installs the `command-engine` and Swift runtime packages when they are missing, downloading them from the Command Workshop release the applet was built with and checking them against checksums recorded in the archive, copies the applet to `~/Applications` and registers it. The file manager packages, needed for an applet's Services, are installed separately (see Installation).
+
+On a Linux machine with AppletBuilder installed from a release, AppletBuilder makes that archive:
+
+```sh
+AB="$HOME/Applications/AppletBuilder.app/Contents/Resources/Linux"
+"$AB/make-applet-linux-release.sh" MyApplet.app dist/
+```
+
+It builds a copy of the applet (the applet given is not changed), runs its tests (`Tests` beside the applet, or `--tests <folder>`; `--no-tests` skips them), and writes `dist/MyApplet-<version>-linux-<arch>.tar.gz` with its `.sha256`. The version is the applet's `CFBundleShortVersionString`. Run it once on each architecture. The engine must be a release build: an applet built with a debug engine is refused. `make-applet-archive.sh` in the same folder makes an archive from an applet built already; with `--packages <folder> --include-packages` it puts the packages themselves into the archive, for machines without network access.
+
 ## The applet bundle
 
 The bundle has the macOS layout, with the executable in `Contents/Linux` instead of `Contents/MacOS`:
