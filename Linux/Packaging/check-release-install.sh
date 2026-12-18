@@ -6,9 +6,10 @@
 # libraries it needs. That proves the packages' dependency lists, which a build machine with every
 # development package installed cannot. It also runs what make-appletbuilder.sh adds to AppletBuilder
 # (actionui-verify on one of its windows, and Help's Markdown conversion with mistune), and the
-# helpers must be there. On Debian and Ubuntu it also installs each file manager
-# plug-in package that is there (command-engine-files-*.deb), with the same check on its plug-in,
-# and removes them again.
+# helpers must be there. Every program in AppletBuilder.app outside its Python must look for the
+# Swift runtime in the runtime package's folder alone (Linux/elf-runpath.py). On Debian and Ubuntu it
+# also installs each file manager plug-in package that is there (command-engine-files-*.deb), with
+# the same library check on its plug-in, and removes them again.
 #
 # Meant for a fresh container or box of each system the release supports (Debian 13, Ubuntu 26.04,
 # Fedora 45), as root; it changes the system it runs on: run it nowhere else.
@@ -40,6 +41,12 @@ fail() {
     printf 'Error: %s\n' "$1" >&2
     exit 1
 }
+
+script_folder="$(CDPATH= cd -P -- "$(/usr/bin/dirname -- "$0")" && pwd)"
+runpath_tool="$script_folder/../elf-runpath.py"
+if [ ! -f "$runpath_tool" ]; then
+    fail "no Linux/elf-runpath.py beside Linux/Packaging ($script_folder)"
+fi
 
 archive=""
 for candidate in "$release"/AppletBuilder-*-linux-*.tar.gz; do
@@ -139,11 +146,48 @@ status=$?
 if [ "$status" -ne 0 ]; then
     fail "the installed AppletBuilder.app has programs whose libraries are not installed"
 fi
+app="$applications/AppletBuilder.app"
+
+# Every engine program and helper in the bundle looks for the Swift runtime in the runtime package's
+# folder and nowhere else, as build-linux.sh links a release build. This system has no other Swift,
+# so the library check above cannot see a stray folder such as /usr/lib/swift/linux searched first;
+# on a user's system with another Swift installed it would load that Swift's libraries. The
+# embedded Python (Contents/Library/Python) has its own search paths and is left out. Read with the
+# bundle's Python: this system need not have one.
+printf '==> Checking the library search paths of the installed AppletBuilder.app\n'
+runtime_version="$(/usr/bin/sed -n 's/^runtime_version=//p' "$app/Contents/Frameworks/Command.framework/swift-runtime-info")"
+if [ -z "$runtime_version" ]; then
+    fail "no runtime_version in $app/Contents/Frameworks/Command.framework/swift-runtime-info"
+fi
+runtime_folder="/usr/lib/command-engine/swift-$runtime_version"
+if [ ! -f "$runtime_folder/libswiftCore.so" ]; then
+    fail "the runtime package installed no $runtime_folder/libswiftCore.so"
+fi
+listing="$work/bundle-files"
+/usr/bin/find "$app" -path "$app/Contents/Library/Python" -prune -o -type f -print > "$listing"
+status=$?
+if [ "$status" -ne 0 ]; then
+    fail "cannot list $app"
+fi
+programs=()
+while IFS= read -r file <&3; do
+    if is_elf "$file"; then
+        programs+=("$file")
+    fi
+done 3< "$listing"
+if [ ${#programs[@]} -eq 0 ]; then
+    fail "no programs found in $app"
+fi
+"$app/Contents/Library/Python/bin/python3" -I -B "$runpath_tool" check "$runtime_folder" "${programs[@]}"
+status=$?
+if [ "$status" -ne 0 ]; then
+    fail "programs in the installed AppletBuilder.app look for the Swift runtime somewhere other than $runtime_folder alone"
+fi
+printf '  %s programs search %s alone\n' "${#programs[@]}" "$runtime_folder"
 
 # The parts of AppletBuilder git does not track, which make-appletbuilder.sh adds: run as AppletBuilder
 # runs them, with the installed runtime package (no Swift elsewhere on this system)
 printf '==> Checking AppletBuilder'"'"'s helpers and Help\n'
-app="$applications/AppletBuilder.app"
 for helper in ActionUIViewer actionui-verify; do
     if [ ! -f "$app/Contents/Helpers/$helper" ] || [ ! -x "$app/Contents/Helpers/$helper" ]; then
         fail "the installed AppletBuilder.app has no Contents/Helpers/$helper"

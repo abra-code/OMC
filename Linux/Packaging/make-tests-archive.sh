@@ -9,8 +9,9 @@
 # folder of the same name:
 #   products/   the build's programs as the tests use them: CommandApplet and its support tools,
 #               ActionUI's helpers, OMCLinuxUITests, OMCLinuxPortTests, AlertTests, NotifyTests, the master applet
-#               CommandApplet.app, swift-runtime-info; each loose program's library search path is
-#               the bundles' (bundle_runpath: the runtime package's folder), not the build folder's;
+#               CommandApplet.app, swift-runtime-info; each loose program's library search path must
+#               be the bundles' (bundle_runpath: the runtime package's folder), as build-linux.sh
+#               links them, and nothing of the build folder's;
 #               Frameworks/Command.framework is a link into CommandApplet.app (OMCLinuxUITests looks
 #               for it beside itself)
 #   OMC/        the parts of the source tree the test runners read (Linux/Tests, make-applet-bundle.sh
@@ -23,7 +24,7 @@
 #   The products folder is build-linux.sh's after a build of all products (Debug-linux-<arch> or
 #   Release-linux-<arch>); only a debug build has the integration-test surface (OMCITest).
 #   ActionUI is expected beside OMC, as the build finds it.
-# Needs python3 (set-elf-runpath.py) and tar. Exit status: 0 made, 1 failed, 2 bad arguments.
+# Needs python3 (elf-runpath.py) and tar. Exit status: 0 made, 1 failed, 2 bad arguments.
 
 umask 022
 
@@ -91,7 +92,7 @@ if [ ! -d "$products/CommandApplet.app/Contents/Frameworks/Command.framework" ];
 fi
 
 # The source tree's parts, from the OMC root and from ActionUI's
-omc_parts="Linux/make-applet-bundle.sh Linux/set-elf-runpath.py Linux/command-services.py Linux/CommandFramework-Info.plist Linux/Tests Common/OmcVersion.xcconfig CommandFramework/BuiltInDocuments defaults/defaults pasteboard/linux/pasteboard open/open Distribution/AppletBuilder.app/Contents/Resources/Linux Distribution/AppletBuilder.app/Contents/Resources/Agents Distribution/AppletBuilder.app/Contents/Library/Packages Tools/omcitest_tests"
+omc_parts="Linux/make-applet-bundle.sh Linux/elf-runpath.py Linux/command-services.py Linux/CommandFramework-Info.plist Linux/Tests Common/OmcVersion.xcconfig CommandFramework/BuiltInDocuments defaults/defaults pasteboard/linux/pasteboard open/open Distribution/AppletBuilder.app/Contents/Resources/Linux Distribution/AppletBuilder.app/Contents/Resources/Agents Distribution/AppletBuilder.app/Contents/Library/Packages Tools/omcitest_tests"
 for strings_folder in "$omc_root/CommandFramework"/*.lproj; do
     if [ -d "$strings_folder" ]; then
         omc_parts="$omc_parts CommandFramework/${strings_folder##*/}"
@@ -142,8 +143,8 @@ if [ "$status" -ne 0 ]; then
     exit 1
 fi
 
-# Products: the loose programs get the bundles' library search path, so they find the runtime package
-# (or the folder a check puts first on LD_LIBRARY_PATH), never this build machine's folders
+# Products: the loose programs must have the bundles' library search path, so they find the runtime
+# package (or the folder a check puts first on LD_LIBRARY_PATH), never this build machine's folders
 for program in $programs $helpers; do
     if [ ! -x "$products/$program" ]; then
         continue # an optional helper this build has not got
@@ -154,10 +155,10 @@ for program in $programs $helpers; do
         printf 'Cannot copy %s\n' "$products/$program" >&2
         exit 1
     fi
-    /usr/bin/python3 -I "$omc_root/Linux/set-elf-runpath.py" set "$kit/products/$program" "$bundle_runpath"
+    /usr/bin/python3 -I "$omc_root/Linux/elf-runpath.py" check "$bundle_runpath" "$kit/products/$program"
     status=$?
     if [ "$status" -ne 0 ]; then
-        printf 'Cannot set the library search path of %s\n' "$kit/products/$program" >&2
+        printf 'Cannot make the archive: %s was not linked with the bundles'"'"' library search path\n' "$products/$program" >&2
         exit 1
     fi
 done

@@ -58,10 +58,11 @@ let cxxSettings: [CXXSetting] = headerFolders.map { .headerSearchPath($0) } + [
 // C and C++ programs are linked by clang, which does not know where the Swift runtime is:
 // build-linux.sh passes its folder (OMC_SWIFT_RUNTIME_LIB) for the -L and the runtime path.
 let runtimeLibraryFolder = ProcessInfo.processInfo.environment["OMC_SWIFT_RUNTIME_LIB"] ?? "/usr/lib/swift/linux"
-// The installed Swift runtime's folder (the command-engine-swift-<runtime version> package's),
-// searched first: build-linux.sh gives it, and Linux/make-applet-bundle.sh trims a bundle's
-// programs to it.
-let engineRuntimeFolders = (ProcessInfo.processInfo.environment["COMMAND_ENGINE_SWIFT_FOLDER"].map { [$0] } ?? []) + [runtimeLibraryFolder]
+// Every program's whole library search path, given by build-linux.sh: the installed Swift runtime's
+// folder (the command-engine-swift-<runtime version> package's), and in a debug build the toolchain's
+// after it. The bundle scripts refuse a program with any other path (Linux/elf-runpath.py). A plain
+// swift build, without build-linux.sh, gets the toolchain's folder.
+let engineRuntimeFolders = ProcessInfo.processInfo.environment["COMMAND_ENGINE_RUNPATH"].map { $0.split(separator: ":").map(String.init) } ?? [runtimeLibraryFolder]
 let foundationLibraries: [LinkerSetting] = [
     .linkedLibrary("Foundation"),
     .linkedLibrary("dispatch"),
@@ -70,10 +71,8 @@ let foundationLibraries: [LinkerSetting] = [
     .unsafeFlags(["-L\(runtimeLibraryFolder)"] + engineRuntimeFolders.flatMap { ["-Xlinker", "-rpath", "-Xlinker", $0] }),
 ]
 // The programs with no CoreFoundation: GLib alone (notify, NotifyTests), or GTK and libadwaita too
-// (alert, AlertTests). They get the engine programs' runtime path all the same:
-// make-applet-bundle.sh and make-tests-archive.sh rewrite every program's path in place
-// (set-elf-runpath.py), which refuses a shorter one, and a debug bundle's path also names the
-// toolchain's folder, which build-linux.sh's own -rpath leaves out
+// (alert, AlertTests). They get the engine programs' runtime path all the same: the bundle and
+// archive scripts require the same path in every program
 let glibLibraries: [LinkerSetting] = [
     .linkedLibrary("glib-2.0"),
     .linkedLibrary("gobject-2.0"),

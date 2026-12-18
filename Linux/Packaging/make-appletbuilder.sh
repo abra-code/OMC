@@ -8,16 +8,17 @@
 #                       make-applet-bundle.sh, with the Linux Python
 #   Contents/Helpers/ActionUIViewer, Contents/Helpers/actionui-verify
 #                       ActionUI's viewer (UI Files: Preview) and Swift verifier (Validate), the
-#                       Linux builds build-linux.sh puts in the products, with the bundle's library
-#                       search path (bundle_runpath in the products' swift-runtime-info), as
-#                       make-applet-bundle.sh gives the engine programs
+#                       Linux builds build-linux.sh puts in the products, which must have the
+#                       bundle's library search path (bundle_runpath in the products'
+#                       swift-runtime-info) and nothing else, as make-applet-bundle.sh requires of
+#                       the engine programs
 #   Contents/Library/mistune
 #                       the Markdown converter Help uses (Resources/Scripts/md2html.py): the wheel
 #                       of the version Common/release-dependencies pins, from PyPI, checked against
 #                       the pinned SHA-256, with its license
 #
-# Then it checks the result: each helper is a program whose search path is the bundle's, and the
-# bundle's Python converts Markdown with Help's md2html.py, which imports mistune.
+# Then it checks the result: the bundle's Python converts Markdown with Help's md2html.py, which
+# imports mistune.
 #
 # Usage: make-appletbuilder.sh --python <folder> <products folder> <AppletBuilder.app to make>
 #   --python <folder>   the Linux Python AppletBuilder carries (the folder holding bin/python3)
@@ -98,10 +99,10 @@ for helper in ActionUIViewer actionui-verify; do
         fail "no Linux build of $helper in $products (build-linux.sh builds it from ../ActionUI)"
     fi
     /bin/cp -- "$products/$helper" "$contents/Helpers/$helper" || fail "cannot copy $helper into $contents/Helpers"
-    /usr/bin/python3 -I "$omc_root/Linux/set-elf-runpath.py" set "$contents/Helpers/$helper" "$bundle_runpath"
+    /usr/bin/python3 -I "$omc_root/Linux/elf-runpath.py" check "$bundle_runpath" "$contents/Helpers/$helper"
     status=$?
     if [ "$status" -ne 0 ]; then
-        fail "cannot set the library search path of $contents/Helpers/$helper (status $status)"
+        fail "$products/$helper was not linked with the bundle's library search path (build it with build-linux.sh)"
     fi
 done
 
@@ -148,12 +149,6 @@ fi
 # --- Checks -----------------------------------------------------------------------------------------
 
 printf '==> Checking\n'
-for helper in ActionUIViewer actionui-verify; do
-    runpath="$(/usr/bin/python3 -I "$omc_root/Linux/set-elf-runpath.py" print "$contents/Helpers/$helper")"
-    if [ "$runpath" != "$bundle_runpath" ]; then
-        fail "$contents/Helpers/$helper searches \"$runpath\" for libraries, not \"$bundle_runpath\""
-    fi
-done
 # As Help converts: md2html.py, which finds mistune in Contents/Library
 probe="$(/usr/bin/mktemp -d)"
 if [ -z "$probe" ] || [ ! -d "$probe" ]; then

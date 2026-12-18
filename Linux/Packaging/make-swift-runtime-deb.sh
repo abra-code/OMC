@@ -2,7 +2,8 @@
 # Linux/Packaging/make-swift-runtime-deb.sh - makes the command-engine-swift-<runtime version> package
 # (.deb): the Swift runtime libraries the engine programs need, from the toolchain they were built
 # with, in /usr/lib/command-engine/swift-<runtime version>/, where every applet bundle built for that
-# Swift runtime version looks for them (Linux/make-applet-bundle.sh sets that library search path).
+# Swift runtime version looks for them (build-linux.sh links every program with that library search
+# path, and Linux/make-applet-bundle.sh checks it).
 # The runtime version is build-linux.sh's choice from Linux/Packaging/swift-runtime-versions (which
 # explains it): the minor release (6.4) while its patch releases stay compatible, so apt upgrades the
 # one package in place across patch releases (its version is the toolchain's, 6.4.2-1), or an exact

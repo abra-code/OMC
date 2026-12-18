@@ -35,8 +35,9 @@
 #                              <output folder>/<Name>.app
 #   The products folder is the build's (build-linux.sh), holding CommandApplet and the tools, and
 #   the swift-runtime-info file build-linux.sh writes: every engine program copied into the
-#   bundle (the executable, the support tools, the helpers) gets its bundle_runpath as its library
-#   search path (/usr/lib/command-engine/swift-<runtime version>, the Swift runtime package's folder).
+#   bundle (the executable, the support tools, the helpers) must have its bundle_runpath as its whole
+#   library search path (/usr/lib/command-engine/swift-<runtime version>, the Swift runtime package's
+#   folder), as build-linux.sh links them; one with any other path is refused.
 #   --python copies a relocatable Linux Python (the folder holding bin/python3, as
 #   Python-Embedding's build-embedded-python.sh makes it on Linux) into Contents/Library/Python.
 #   It must be an ELF build for CommandApplet's architecture, and replaces any Library/Python the
@@ -102,28 +103,33 @@ for tool in $tools; do
 done
 # Where the bundle's programs find the Swift runtime: build-linux.sh writes it beside the products
 # (the command-engine-swift-<runtime version> package's folder, and in a debug build the toolchain's
-# after it). Each engine program copied into the bundle gets it in place of the folders the build
-# left in it, which are the toolchain's and the build machine's own (set-elf-runpath.py).
+# after it) and links every program with it.
 bundle_runpath="$(/usr/bin/sed -n 's/^bundle_runpath=//p' "$products/swift-runtime-info" 2>/dev/null)"
 if [ -z "$bundle_runpath" ]; then
     printf 'No bundle_runpath in %s: build the products with build-linux.sh\n' "$products/swift-runtime-info" >&2
     exit 1
 fi
 if [ ! -x /usr/bin/python3 ]; then
-    printf 'No /usr/bin/python3, which set-elf-runpath.py needs\n' >&2
+    printf 'No /usr/bin/python3, which elf-runpath.py needs\n' >&2
     exit 1
 fi
 
-# Gives the engine program at <file> (copied into the bundle) the bundle's runtime path, or fails
-# the script
-set_engine_runpath() { # <file>
-    /usr/bin/python3 -I "$script_folder/set-elf-runpath.py" set "$1" "$bundle_runpath"
+# Fails the script unless the engine program at <file> (in the products) has the bundle's runtime
+# path and nothing else; elf-runpath.py says what it has instead, and why that matters
+check_engine_runpath() { # <file>
+    /usr/bin/python3 -I "$script_folder/elf-runpath.py" check "$bundle_runpath" "$1"
     local runpath_status=$?
     if [ "$runpath_status" -ne 0 ]; then
-        printf 'Cannot set the runtime path of %s\n' "$1" >&2
+        printf 'Cannot make the bundle: %s was not linked with the bundle'"'"'s library search path\n' "$1" >&2
         exit 1
     fi
 }
+# Checked in the products, before an existing bundle at the output path is removed; the helpers are
+# checked as the applet sources name them
+check_engine_runpath "$executable"
+for tool in $tools; do
+    check_engine_runpath "$products/$tool"
+done
 
 # The output is removed and then filled from the source folder, so neither may hold the other
 bundle_parent="$(/usr/bin/dirname -- "$bundle")"
@@ -198,7 +204,19 @@ if [ ! -f "$source_info" ]; then
     printf 'The applet sources have no Info.plist: %s\n' "$source_info" >&2
     exit 1
 fi
-executable_name="$("$products/plister" get string "$source_info" /CFBundleExecutable 2>/dev/null)"
+# The products' plister reads it. A release build's programs look for the Swift runtime only in the
+# runtime package's folder, which a build machine may not have installed, so the toolchain's folder
+# they were built with (runtime_folder) is searched after it; a folder already on LD_LIBRARY_PATH (a
+# check's other runtime) still comes first.
+plister_library_path="$bundle_runpath"
+runtime_folder="$(/usr/bin/sed -n 's/^runtime_folder=//p' "$products/swift-runtime-info" 2>/dev/null)"
+if [ -n "$runtime_folder" ]; then
+    plister_library_path="$plister_library_path:$runtime_folder"
+fi
+if [ -n "$LD_LIBRARY_PATH" ]; then
+    plister_library_path="$LD_LIBRARY_PATH:$plister_library_path"
+fi
+executable_name="$(LD_LIBRARY_PATH="$plister_library_path" "$products/plister" get string "$source_info" /CFBundleExecutable 2>/dev/null)"
 if [ -z "$executable_name" ]; then
     printf 'The applet'"'"'s Info.plist has no CFBundleExecutable, or plister cannot read it: %s\n' "$source_info" >&2
     exit 1
@@ -275,7 +293,7 @@ if [ -d "$source_folder/Contents" ]; then
                         exit 1
                     fi
                     copy_item "$products/$helper_name" "$contents/Helpers/$helper_name"
-                    set_engine_runpath "$contents/Helpers/$helper_name"
+                    check_engine_runpath "$products/$helper_name"
                 done
                 ;;
             Resources)
@@ -371,7 +389,6 @@ if [ "$status" -ne 0 ]; then
     printf 'Cannot copy the executable into the bundle\n' >&2
     exit 1
 fi
-set_engine_runpath "$contents/Linux/$name"
 /bin/chmod 755 "$contents/Linux/$name"
 # The applet's install script (checks what it needs, adds it to the desktop): AppletBuilder's, which
 # AppletBuilder's own build copies into the applets it makes the same way (lib.build.sh)
@@ -438,7 +455,6 @@ for tool in $tools; do
         printf 'Cannot copy the tool %s into the framework\n' "$tool" >&2
         exit 1
     fi
-    set_engine_runpath "$framework/Support/$tool"
 done
 # The applets' settings tool, a script (defaults/defaults), as on macOS
 /bin/cp -- "$omc_root/defaults/defaults" "$framework/Support/defaults"

@@ -158,8 +158,8 @@ for flag in "-isystem$RESOURCE_PATH" -fblocks -fcf-runtime-abi=swift -DDEPLOYMEN
 done
 
 # Link: C and C++ executables are linked by clang, which does not know the Swift runtime's library
-# folder (Foundation with CoreFoundation, dispatch, BlocksRuntime). The runtime path points there too,
-# after the installed runtime's folder (below).
+# folder (Foundation with CoreFoundation, dispatch, BlocksRuntime). A debug build's runtime path
+# points there too, after the installed runtime's folder (below).
 RUNTIME_LIB_PATH="$RESOURCE_PATH/linux"
 if [ ! -d "$RUNTIME_LIB_PATH" ]; then
     echo "Error: the Swift runtime's library folder '$RUNTIME_LIB_PATH' does not exist." >&2
@@ -175,13 +175,18 @@ SWIFT_ARGS+=(--manifest-cache none)
 # package installs. The runtime version is the minor release (6.4) while
 # Linux/Packaging/swift-runtime-versions says its patch releases are still compatible (rolling), or
 # frozen and this patch release is not past the one it froze at; else the exact release (6.4.3). See
-# that file for what the two cases mean. Every program is linked to look there first, then in the
-# toolchain's folder (so the products run here); Linux/make-applet-bundle.sh then trims what a bundle's
-# programs keep to BUNDLE_RUNPATH, written beside the products: the package's folder, and in a debug
-# build the toolchain's after it, so a debug bundle also runs on a build machine without the package.
-# The trim rewrites the path in place, which needs the linked path to be at least as long: it is,
-# since it holds the bundle's whole path. Package.swift reads the folder for clang's links;
-# -Xlinker gives it to swiftc's (CommandApplet, ActionUI's helpers).
+# that file for what the two cases mean.
+#
+# Every program is linked with BUNDLE_RUNPATH as its whole library search path: the package's folder,
+# and in a debug build the toolchain's after it, so debug products also run on a build machine without
+# the package. Nothing else: not the toolchain's folder first, which swiftc adds by default
+# (-no-toolchain-stdlib-rpath leaves it out), nor $ORIGIN, which SwiftPM adds (--disable-local-rpath).
+# A folder searched before the package's, such as another Swift installation's /usr/lib/swift/linux,
+# can hold different versions of the same libraries. Release products therefore run on this machine
+# only with the package installed, or with LD_LIBRARY_PATH naming runtime_folder (swift-runtime-info,
+# below). The scripts that put programs in bundles and archives check the path (Linux/elf-runpath.py)
+# and change nothing. Package.swift reads the path for clang's links; -Xlinker gives it to swiftc's
+# (CommandApplet, the tests, ActionUI's helpers).
 SWIFT_TOOLCHAIN_VERSION="$("$SWIFT" --version 2>&1 | /usr/bin/sed -n 's/^Swift version \([0-9][0-9.]*\).*/\1/p' | /usr/bin/head -n 1)"
 # A release toolchain says "(swift-6.4.2-RELEASE)"; a snapshot's runtime has no stable ABI of its own,
 # so the runtime packages refuse to be made from it (it may not go into a folder other programs share)
@@ -257,8 +262,12 @@ BUNDLE_RUNPATH="$ENGINE_SWIFT_FOLDER"
 if [ "$CONFIG" = "debug" ]; then
     BUNDLE_RUNPATH="$BUNDLE_RUNPATH:$RUNTIME_LIB_PATH"
 fi
-export COMMAND_ENGINE_SWIFT_FOLDER="$ENGINE_SWIFT_FOLDER"
-SWIFT_ARGS+=(-Xlinker -rpath -Xlinker "$ENGINE_SWIFT_FOLDER")
+export COMMAND_ENGINE_RUNPATH="$BUNDLE_RUNPATH"
+RUNPATH_ARGS=(-Xswiftc -no-toolchain-stdlib-rpath --disable-local-rpath -Xlinker -rpath -Xlinker "$ENGINE_SWIFT_FOLDER")
+if [ "$CONFIG" = "debug" ]; then
+    RUNPATH_ARGS+=(-Xlinker -rpath -Xlinker "$RUNTIME_LIB_PATH")
+fi
+SWIFT_ARGS+=("${RUNPATH_ARGS[@]}")
 
 # C++ only: SwiftPM passes -fmodule-map-file without -fmodules on Linux, and clang then treats the
 # headers those maps cover as modules nobody built (replay's plan, fact 6).
@@ -315,7 +324,7 @@ fi
 for helper in ActionUIViewer:ActionUIViewer ActionUIVerifier:actionui-verify; do
     helper_package="$ACTIONUI_ROOT/Apps/${helper%%:*}"
     helper_product="${helper#*:}"
-    helper_args=(build -c "$CONFIG" --package-path "$helper_package" --scratch-path "$SCRATCH_PATH/actionui-apps/${helper%%:*}" --product "$helper_product" --manifest-cache none -Xlinker -rpath -Xlinker "$ENGINE_SWIFT_FOLDER")
+    helper_args=(build -c "$CONFIG" --package-path "$helper_package" --scratch-path "$SCRATCH_PATH/actionui-apps/${helper%%:*}" --product "$helper_product" --manifest-cache none "${RUNPATH_ARGS[@]}")
     # As ActionUI builds them on Linux (Apps/ActionUIViewer/Package.swift): the root package's
     # file list is read anew (no manifest cache), and a tracked Package.resolved, which also pins
     # packages only macOS uses, is kept as it is
