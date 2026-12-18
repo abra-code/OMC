@@ -1443,15 +1443,16 @@ echo ""
 echo "── Thinning Python distribution (removing .pyc files) ──"
 
 THIN_SCRIPT="${OMC_ROOT}/../Python-Embedding/thin_python_distribution.sh"
-LIBRARY_DIR="$APPLET_BUILDER/Contents/Library"
+# Only Library/Python is a Python distribution (bin/python3 and one lib/python3.*): the thinner refuses
+# any other folder. The .pyc files elsewhere in Library (mistune, the verifiers) go with the build junk
+# in step 7.
+PYTHON_DIST_DIR="$APPLET_BUILDER/Contents/Library/Python"
 
 if [ -f "$THIN_SCRIPT" ]; then
-    "$THIN_SCRIPT" "$LIBRARY_DIR" pyc
+    "$THIN_SCRIPT" "$PYTHON_DIST_DIR" pyc
     rc=$?
     if [ "$rc" -ne 0 ]; then
-        echo -e "  ${YELLOW}thin_python_distribution.sh failed on Library/, retrying subdirectories${NC}"
-        "$THIN_SCRIPT" "$LIBRARY_DIR/Python" pyc
-        "$THIN_SCRIPT" "$LIBRARY_DIR/mistune" pyc
+        echo -e "  ${YELLOW}thin_python_distribution.sh failed on $PYTHON_DIST_DIR (status $rc); step 7 still removes the .pyc files${NC}"
     else
         echo -e "  ${GREEN}Python distribution thinned${NC}"
     fi
