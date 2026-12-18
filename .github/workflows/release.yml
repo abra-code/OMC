@@ -190,7 +190,7 @@ jobs:
       # Dolphin plug-in's icon tests) and what Python's build needs.
       - name: Install Swift and the development packages
         env:
-          ACTIONUI_CI_SWIFT: '6.4.2'
+          ACTIONUI_CI_SWIFT: '6.4.4'
         run: |
           ActionUI/Scripts/ci-linux.sh install || exit 1
           DEBIAN_FRONTEND=noninteractive apt-get -q -y -o Dpkg::Use-Pty=0 install --no-install-recommends \
