@@ -3,7 +3,9 @@
 # bundle and, beside it, install.sh, the installer that brings everything the applet needs on a machine
 # that may not have the system packages Command Engine applets need yet. Runs on Linux, on an applet
 # bundle made for Linux (by AppletBuilder or make-applet-bundle.sh), on a machine where the applet runs
-# (the plister in its framework reads the plists).
+# (the plister in its framework reads the plists). An applet made for the other architecture (see
+# make-applet-linux-release.sh --engine-from) is read with the plister of the AppletBuilder this script
+# is in.
 #
 # The archive, <Name>-<applet version>-linux-<architecture>.tar.gz, holds one folder of the same name:
 #   <Name>.app       the applet
@@ -121,11 +123,6 @@ if [ "$engine_configuration" != "release" ]; then
         exit 1
     fi
 fi
-if [ ! -x "$plister" ]; then
-    printf 'No plister in %s\n' "$framework/Support" >&2
-    exit 1
-fi
-
 # The Linux executable: the bundle's own name, else the only program in Contents/Linux
 if [ ! -x "$executable" ] || [ -d "$executable" ]; then
     executable=""
@@ -137,6 +134,27 @@ if [ ! -x "$executable" ] || [ -d "$executable" ]; then
 fi
 if [ -z "$executable" ]; then
     printf 'No executable in %s\n' "$bundle/Contents/Linux" >&2
+    exit 1
+fi
+
+# The architecture, from the executable's ELF header (e_machine, 2 bytes at offset 18)
+machine="$(/usr/bin/od -An -t u2 -j 18 -N 2 -- "$executable" | /usr/bin/tr -d ' ')"
+case "$machine" in
+    183) architecture="aarch64"; deb_architecture="arm64" ;;
+    62) architecture="x86_64"; deb_architecture="amd64" ;;
+    *)
+        printf 'Unknown ELF machine %s in %s\n' "${machine:-(none)}" "$executable" >&2
+        exit 1
+        ;;
+esac
+# The applet's plister runs only on its own architecture: an applet for the other one is read with
+# the plister of the AppletBuilder this script is in (AppletBuilder.app/Contents/Resources/Linux)
+host_machine="$(/usr/bin/uname -m)"
+if [ "$host_machine" != "$architecture" ]; then
+    plister="$script_folder/../../Frameworks/Command.framework/Support/plister"
+fi
+if [ ! -x "$plister" ]; then
+    printf 'No plister at %s\n' "$plister" >&2
     exit 1
 fi
 
@@ -179,16 +197,6 @@ if [ -z "$swift_version" ] || [ -z "$runtime_version" ]; then
     exit 1
 fi
 
-# The architecture, from the executable's ELF header (e_machine, 2 bytes at offset 18)
-machine="$(/usr/bin/od -An -t u2 -j 18 -N 2 -- "$executable" | /usr/bin/tr -d ' ')"
-case "$machine" in
-    183) architecture="aarch64"; deb_architecture="arm64" ;;
-    62) architecture="x86_64"; deb_architecture="amd64" ;;
-    *)
-        printf 'Unknown ELF machine %s in %s\n' "${machine:-(none)}" "$executable" >&2
-        exit 1
-        ;;
-esac
 if [ -z "$release_url" ]; then
     release_url="https://github.com/abra-code/OMC/releases/download/v$engine_version"
 fi
