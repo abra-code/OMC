@@ -23,6 +23,14 @@
 # are built for this machine. The other architecture's programs are not run here, so try its archive
 # on such a machine before publishing it.
 #
+# On macOS, --engine-from is required and makes the archive of the architecture of the Linux
+# AppletBuilder it names. The copy is built and tested with this (macOS) AppletBuilder, then made a
+# Linux bundle: the macOS program, code signature and Command.framework go; the Linux program, its
+# install-applet.sh and Command.framework come from the Linux AppletBuilder, and so do the Command
+# Workshop files in Library/Packages and the archive's install.sh, so the archive carries what a Linux
+# build of that release would. Programs or libraries of the applet's own (Mach-O or ELF) are refused,
+# as above.
+#
 # The applet given is not changed: a build adds this system's engine and removes the other system's,
 # so it runs on a copy, in a work folder inside the output folder that is removed at the end (kept
 # when a step fails, to look at). The applet's source is usually a repository's bundle: Info.plist,
@@ -35,7 +43,8 @@
 #   --release-url      where install.sh downloads the packages from, and the checksums are taken from
 #                      (default: the GitHub release of the engine version, as make-applet-archive.sh)
 #   --engine-from      the AppletBuilder.app of the same release for the other architecture: makes the
-#                      archive for that architecture (see above)
+#                      archive for that architecture (see above). On macOS: a Linux AppletBuilder.app,
+#                      for the architecture of the archive
 # Exit status: 0 made, 1 a step failed, 2 bad arguments.
 
 umask 022
@@ -76,10 +85,21 @@ if [ "$run_tests" -eq 0 ] && [ -n "$tests" ]; then
     exit 2
 fi
 system="$(/usr/bin/uname -s)"
-if [ "$system" != "Linux" ]; then
-    printf 'make-applet-linux-release.sh runs on Linux (this is %s)\n' "$system" >&2
-    exit 1
-fi
+on_macos=0
+case "$system" in
+    Linux) ;;
+    Darwin)
+        on_macos=1
+        if [ -z "$engine_from" ]; then
+            printf 'On macOS the archive gets a Linux engine: give --engine-from <AppletBuilder.app>, unpacked from the release'"'"'s AppletBuilder-<version>-linux-<arch>.tar.gz\n' >&2
+            exit 2
+        fi
+        ;;
+    *)
+        printf 'make-applet-linux-release.sh runs on Linux or macOS (this is %s)\n' "$system" >&2
+        exit 1
+        ;;
+esac
 
 source_given="${arguments[0]}"
 source="$(CDPATH= cd -P -- "$source_given" 2>/dev/null && pwd)"
@@ -113,13 +133,21 @@ fi
 script_folder="$(CDPATH= cd -P -- "$(/usr/bin/dirname -- "$0")" && pwd)"
 appletbuilder="$script_folder/../Agents/appletbuilder"
 archive_script="$script_folder/make-applet-archive.sh"
-for needed in "$appletbuilder" "$archive_script"; do
+# This AppletBuilder's own plister, which runs here (the applet's may be for another system)
+host_plister="$script_folder/../../Frameworks/Command.framework/Support/plister"
+for needed in "$appletbuilder" "$archive_script" "$host_plister"; do
     if [ ! -f "$needed" ]; then
         printf 'No %s: run the copy of this script inside AppletBuilder.app\n' "$needed" >&2
         exit 1
     fi
 done
-for tool in /usr/bin/sha256sum /usr/bin/mktemp /bin/cp /bin/rm /usr/bin/od /usr/bin/cmp /usr/bin/find; do
+# SHA-256: sha256sum on Linux, shasum on macOS; both print "<sum>  <file>"
+if [ "$on_macos" -eq 1 ]; then
+    sha256_command=(/usr/bin/shasum -a 256)
+else
+    sha256_command=(/usr/bin/sha256sum)
+fi
+for tool in "${sha256_command[0]}" /usr/bin/mktemp /bin/cp /bin/rm /bin/mkdir /bin/chmod /usr/bin/od /usr/bin/cmp /usr/bin/find; do
     if [ ! -x "$tool" ]; then
         printf 'No %s\n' "$tool" >&2
         exit 1
@@ -145,6 +173,17 @@ linux_program() {
     if [ -n "$found" ]; then
         printf '%s\n' "$found"
     fi
+}
+
+# compiled_magic <file>: prints the file's first 4 bytes in hex when it is an ELF or Mach-O file
+# (a program or library built for one system and architecture), nothing otherwise
+compiled_magic() {
+    local magic="$(/usr/bin/od -An -t x1 -N 4 -- "$1" 2>/dev/null | /usr/bin/tr -d ' \n')"
+    case "$magic" in
+        7f454c46|cffaedfe|cefaedfe|feedfacf|feedface|cafebabe|bebafeca|cafebabf|bfbafeca)
+            printf '%s\n' "$magic"
+            ;;
+    esac
 }
 
 # elf_machine <file>: the ELF machine number (183 aarch64, 62 x86_64; e_machine, 2 bytes at offset 18)
@@ -174,7 +213,7 @@ if [ -n "$engine_from" ]; then
             ;;
     esac
     this_architecture="$(/usr/bin/uname -m)"
-    if [ "$other_architecture" = "$this_architecture" ]; then
+    if [ "$on_macos" -eq 0 ] && [ "$other_architecture" = "$this_architecture" ]; then
         printf 'The AppletBuilder in %s is for this machine'"'"'s architecture (%s): leave out --engine-from\n' "$engine_from" "$this_architecture" >&2
         exit 2
     fi
@@ -249,36 +288,65 @@ if [ "$run_tests" -eq 1 ]; then
 fi
 
 if [ -n "$engine_from" ]; then
-    printf '==> Putting in the %s engine from %s\n' "$other_architecture" "$other_builder"
+    printf '==> Putting in the Linux %s engine from %s\n' "$other_architecture" "$other_builder"
     copy_framework="$applet/Contents/Frameworks/Command.framework"
-    # The same release for the other architecture: the framework's Info.plist (the engine version)
-    # and swift-runtime-info (the Swift release and runtime) are the same files on both
-    /usr/bin/cmp -s -- "$copy_framework/Info.plist" "$other_framework/Info.plist"
-    info_status=$?
-    /usr/bin/cmp -s -- "$copy_framework/swift-runtime-info" "$other_framework/swift-runtime-info"
-    runtime_status=$?
-    if [ "$info_status" -ne 0 ] || [ "$runtime_status" -ne 0 ]; then
-        fail "the engine in $other_builder is not the one this AppletBuilder builds with (Command.framework's Info.plist or swift-runtime-info differ): give the AppletBuilder of this release for the other architecture"
-    fi
-    copy_program="$(linux_program "$applet")"
-    if [ -z "$copy_program" ]; then
-        fail "no program in $applet/Contents/Linux after the build"
+    tested_engine=""
+    if [ "$on_macos" -eq 1 ]; then
+        # The copy is a macOS bundle: its program's name, the engine version the tests ran with, then
+        # the macOS program, code signature and framework go (the build puts nothing else of macOS's
+        # own in a bundle)
+        program_name="$("$host_plister" get value "$applet/Contents/Info.plist" /CFBundleExecutable 2>/dev/null)"
+        case "$program_name" in
+            ''|*/*) fail "cannot read CFBundleExecutable from $applet/Contents/Info.plist" ;;
+        esac
+        tested_engine="$("$host_plister" get value "$copy_framework/Resources/Info.plist" /CFBundleVersion 2>/dev/null)"
+        for item in "$applet/Contents/MacOS" "$applet/Contents/_CodeSignature" "$applet/Contents/CodeResources" "$copy_framework"; do
+            /bin/rm -rf -- "$item"
+            status=$?
+            if [ "$status" -ne 0 ] || [ -e "$item" ]; then
+                fail "cannot remove ${item#"$applet/"}"
+            fi
+        done
+        /bin/mkdir -p -- "$applet/Contents/Linux"
+        status=$?
+        if [ "$status" -ne 0 ]; then
+            fail "cannot make Contents/Linux"
+        fi
+        copy_program="$applet/Contents/Linux/$program_name"
+    else
+        # The same release for the other architecture: the framework's Info.plist (the engine version)
+        # and swift-runtime-info (the Swift release and runtime) are the same files on both
+        /usr/bin/cmp -s -- "$copy_framework/Info.plist" "$other_framework/Info.plist"
+        info_status=$?
+        /usr/bin/cmp -s -- "$copy_framework/swift-runtime-info" "$other_framework/swift-runtime-info"
+        runtime_status=$?
+        if [ "$info_status" -ne 0 ] || [ "$runtime_status" -ne 0 ]; then
+            fail "the engine in $other_builder is not the one this AppletBuilder builds with (Command.framework's Info.plist or swift-runtime-info differ): give the AppletBuilder of this release for the other architecture"
+        fi
+        copy_program="$(linux_program "$applet")"
+        if [ -z "$copy_program" ]; then
+            fail "no program in $applet/Contents/Linux after the build"
+        fi
     fi
     # Only the engine is replaced: the applet's own programs and libraries stay this machine's. Any
-    # ELF file but the program and Command.framework is the applet's own, also one in Contents/Linux
-    own_elf=""
+    # ELF file but the program and Command.framework is the applet's own, also one in Contents/Linux;
+    # on macOS a Mach-O file too (a Linux build leaves another system's file in place with a warning)
+    own_compiled=""
     while IFS= read -r -d '' file; do
         if [ "$file" = "$copy_program" ]; then
             continue
         fi
-        magic="$(/usr/bin/od -An -t x1 -N 4 -- "$file" 2>/dev/null | /usr/bin/tr -d ' \n')"
-        if [ "$magic" = "7f454c46" ]; then
-            own_elf="$file"
+        magic="$(compiled_magic "$file")"
+        if [ "$on_macos" -eq 0 ] && [ "$magic" != "7f454c46" ]; then
+            magic=""
+        fi
+        if [ -n "$magic" ]; then
+            own_compiled="$file"
             break
         fi
     done < <(/usr/bin/find "$applet/Contents" -path "$copy_framework" -prune -o -type f -print0)
-    if [ -n "$own_elf" ]; then
-        fail "the applet has programs or libraries of its own (${own_elf#"$applet/"}), built for this machine: make the $other_architecture archive on an $other_architecture machine"
+    if [ -n "$own_compiled" ]; then
+        fail "the applet has programs or libraries of its own (${own_compiled#"$applet/"}), built for one system and architecture: make the $other_architecture archive on an $other_architecture Linux machine"
     fi
     /bin/rm -f -- "$copy_program"
     status=$?
@@ -298,11 +366,58 @@ if [ -n "$engine_from" ]; then
     if [ "$status" -ne 0 ]; then
         fail "cannot replace Command.framework"
     fi
-    printf 'The tests ran with this machine'"'"'s engine; the %s programs are not run here: try the archive on an %s machine before publishing it\n' "$other_architecture" "$other_architecture"
+    if [ "$on_macos" -eq 1 ]; then
+        # What a Linux build adds beside the program (update_linux_installer in lib.build.sh)
+        other_installer="$other_builder/Contents/Resources/Linux/install-applet.sh"
+        if [ ! -f "$other_installer" ]; then
+            fail "no $other_installer"
+        fi
+        /bin/cp -- "$other_installer" "$applet/Contents/Linux/install-applet.sh"
+        status=$?
+        if [ "$status" -eq 0 ]; then
+            /bin/chmod 755 "$applet/Contents/Linux/install-applet.sh"
+            status=$?
+        fi
+        if [ "$status" -ne 0 ]; then
+            fail "cannot copy install-applet.sh into Contents/Linux"
+        fi
+        # The Command Workshop files the build put in Library/Packages (Python modules, the ActionUI
+        # bridge's shell clients) come from AppletBuilder, so they are taken from the Linux one, of
+        # the archive's release
+        copy_packages="$applet/Contents/Library/Packages"
+        if [ -d "$copy_packages" ]; then
+            for package_file in "$other_builder/Contents/Library/Packages"/*; do
+                package_name="${package_file##*/}"
+                if [ -f "$package_file" ] && [ -f "$copy_packages/$package_name" ]; then
+                    /bin/cp -p -- "$package_file" "$copy_packages/$package_name"
+                    status=$?
+                    if [ "$status" -ne 0 ]; then
+                        fail "cannot copy $package_name into Library/Packages"
+                    fi
+                fi
+            done
+        fi
+        linux_engine="$("$host_plister" get value "$copy_framework/Info.plist" /CFBundleVersion 2>/dev/null)"
+        if [ "$tested_engine" != "$linux_engine" ]; then
+            printf 'Warning: the tests ran with engine %s (this AppletBuilder), the archive carries engine %s\n' "${tested_engine:-(unknown)}" "${linux_engine:-(unknown)}" >&2
+        fi
+    fi
+    if [ "$run_tests" -eq 0 ]; then
+        tests_said="No tests ran"
+    elif [ "$on_macos" -eq 1 ]; then
+        tests_said="The tests ran on macOS"
+    else
+        tests_said="The tests ran with this machine's engine"
+    fi
+    printf '%s; the Linux %s programs are not run here: try the archive on an %s Linux machine before publishing it\n' "$tests_said" "$other_architecture" "$other_architecture"
 fi
 
 printf '==> Making the archive\n'
 archive_options=(--download-checksums)
+# On macOS the archive's install.sh is the Linux AppletBuilder's too, of the engine's release
+if [ "$on_macos" -eq 1 ]; then
+    archive_options+=(--installer "$other_builder/Contents/Resources/Linux/install.sh")
+fi
 if [ -n "$release_url" ]; then
     archive_options+=(--release-url "$release_url")
 fi
@@ -326,7 +441,7 @@ if [ "$status" -ne 0 ]; then
     fail "cannot move $archive_name into $output"
 fi
 # Written from the output folder, so the file names no folder
-checksum="$(CDPATH= cd -P -- "$output" && /usr/bin/sha256sum -- "$archive_name")"
+checksum="$(CDPATH= cd -P -- "$output" && "${sha256_command[@]}" -- "$archive_name")"
 status=$?
 if [ "$status" -ne 0 ] || [ -z "$checksum" ]; then
     fail "cannot compute the SHA-256 of $output/$archive_name"

@@ -5,7 +5,7 @@
 # bundle made for Linux (by AppletBuilder or make-applet-bundle.sh), on a machine where the applet runs
 # (the plister in its framework reads the plists). An applet made for the other architecture (see
 # make-applet-linux-release.sh --engine-from) is read with the plister of the AppletBuilder this script
-# is in.
+# is in; so is one on macOS, where the script runs in the macOS AppletBuilder.
 #
 # The archive, <Name>-<applet version>-linux-<architecture>.tar.gz, holds one folder of the same name:
 #   <Name>.app       the applet
@@ -21,7 +21,8 @@
 #   README.txt       how to install
 #
 # Usage: make-applet-archive.sh [--packages <folder> | --download-checksums] [--include-packages]
-#                               [--release-url <url>] [--allow-debug-engine] <applet>.app <output folder>
+#                               [--release-url <url>] [--allow-debug-engine] [--installer <install.sh>]
+#                               <applet>.app <output folder>
 #   --packages          a folder holding the packages of the applet's engine release (command-engine
 #                       and command-engine-swift-<runtime version>, .deb and/or .rpm, as OMC's
 #                       release publishes them); their checksums go into the archive
@@ -37,28 +38,39 @@
 #                       debug engine has the integration-test surface built in, which lets a process
 #                       that starts the applet drive it, and the build machine's toolchain folder on
 #                       its library search path.
+#   --installer         the install.sh to put in the archive (default: the one beside this script); the
+#                       release script on macOS gives the Linux AppletBuilder's, of the engine's release
 # Exit status: 0 made, 1 failed, 2 bad arguments.
 
 umask 022
+
+# SHA-256: sha256sum on Linux, shasum on macOS; both print "<sum>  <file>"
+host_system="$(/usr/bin/uname -s)"
+if [ "$host_system" = "Darwin" ]; then
+    sha256_command=(/usr/bin/shasum -a 256)
+else
+    sha256_command=(/usr/bin/sha256sum)
+fi
 
 packages_folder=""
 include_packages=0
 download_checksums=0
 release_url=""
 allow_debug_engine=0
+installer_given=""
 arguments=()
 while [ $# -gt 0 ]; do
     case "$1" in
-        --packages|--release-url)
+        --packages|--release-url|--installer)
             if [ $# -lt 2 ] || [ -z "$2" ]; then
                 printf 'make-applet-archive.sh: %s needs a value\n' "$1" >&2
                 exit 2
             fi
-            if [ "$1" = "--packages" ]; then
-                packages_folder="$2"
-            else
-                release_url="$2"
-            fi
+            case "$1" in
+                --packages) packages_folder="$2" ;;
+                --release-url) release_url="$2" ;;
+                *) installer_given="$2" ;;
+            esac
             shift 2
             ;;
         --download-checksums) download_checksums=1; shift ;;
@@ -91,7 +103,7 @@ if [ -z "$bundle" ] || [ ! -f "$bundle/Contents/Info.plist" ]; then
     exit 1
 fi
 script_folder="$(CDPATH= cd -P -- "$(/usr/bin/dirname -- "$0")" && pwd)"
-installer="$script_folder/install.sh"
+installer="${installer_given:-$script_folder/install.sh}"
 if [ ! -f "$installer" ]; then
     printf 'No %s\n' "$installer" >&2
     exit 1
@@ -148,9 +160,10 @@ case "$machine" in
         ;;
 esac
 # The applet's plister runs only on its own architecture: an applet for the other one is read with
-# the plister of the AppletBuilder this script is in (AppletBuilder.app/Contents/Resources/Linux)
+# the plister of the AppletBuilder this script is in (AppletBuilder.app/Contents/Resources/Linux), and
+# so is every applet on macOS, where uname -m can be x86_64 too (an Intel Mac, or Rosetta)
 host_machine="$(/usr/bin/uname -m)"
-if [ "$host_machine" != "$architecture" ]; then
+if [ "$host_system" = "Darwin" ] || [ "$host_machine" != "$architecture" ]; then
     plister="$script_folder/../../Frameworks/Command.framework/Support/plister"
 fi
 if [ ! -x "$plister" ]; then
@@ -346,7 +359,7 @@ fi
 if [ -n "$found_packages" ]; then
     : > "$folder/packages.sha256"
     for file in $found_packages; do
-        sum="$(/usr/bin/sha256sum -- "$packages_folder/$file" | /usr/bin/cut -d ' ' -f 1)"
+        sum="$("${sha256_command[@]}" -- "$packages_folder/$file" | /usr/bin/cut -d ' ' -f 1)"
         if [ ${#sum} -ne 64 ]; then
             printf 'Cannot compute the SHA-256 of %s\n' "$packages_folder/$file" >&2
             exit 1
@@ -380,8 +393,13 @@ fi
 
 archive="$output/$name.tar.gz"
 # Owned by root in the archive: unpacked as root (then copied by install.sh with cp -a), the files
-# do not belong to whatever user has the builder's uid on the target machine
-/usr/bin/tar --owner=0 --group=0 --numeric-owner -C "$work" -czf "$archive" "$name"
+# do not belong to whatever user has the builder's uid on the target machine. macOS's tar would also
+# store extended attributes and ._ files of Mac metadata, which Linux's tar warns about
+if [ "$host_system" = "Darwin" ]; then
+    COPYFILE_DISABLE=1 /usr/bin/tar --owner=0 --group=0 --numeric-owner --no-xattrs --no-mac-metadata -C "$work" -czf "$archive" "$name"
+else
+    /usr/bin/tar --owner=0 --group=0 --numeric-owner -C "$work" -czf "$archive" "$name"
+fi
 status=$?
 if [ "$status" -ne 0 ]; then
     printf 'Cannot write %s (tar status %s); the folder is in %s\n' "$archive" "$status" "$work" >&2
