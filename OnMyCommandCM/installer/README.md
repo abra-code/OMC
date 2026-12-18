@@ -84,8 +84,8 @@ sh "$D/makepkg.sh" --identity "$ID" --artifacts-dir "$D/build/OnMyCommandCM.xcar
 Required, not optional: Abracode Shortcuts 2.3 and later, signed with a Developer ID, loads only a plug-in that is signed with a Developer ID and notarized. Installed from a package that was not notarized, the plug-in is refused, with a "signed with a Developer ID but not notarized" line in the system log. Notarize and staple the package before it is installed anywhere:
 
 ```sh
-xcrun notarytool submit OnMyCommandCM/installer/dist/OnMyCommandCM_6.0.0.pkg --keychain-profile <profile> --wait
-xcrun stapler staple OnMyCommandCM/installer/dist/OnMyCommandCM_6.0.0.pkg
+xcrun notarytool submit OnMyCommandCM/installer/dist/OnMyCommandCM_6.0.1.pkg --keychain-profile <profile> --wait
+xcrun stapler staple OnMyCommandCM/installer/dist/OnMyCommandCM_6.0.1.pkg
 ```
 
 ## Local test build
@@ -104,7 +104,7 @@ The plug-in inside is the local, ad hoc signed build. Abracode Shortcuts 2.3 and
 Install it from Terminal (an administrator password is needed):
 
 ```sh
-sudo /usr/sbin/installer -pkg OnMyCommandCM/installer/dist/OnMyCommandCM_6.0.0-localtest-unsigned.pkg -target /
+sudo /usr/sbin/installer -pkg OnMyCommandCM/installer/dist/OnMyCommandCM_6.0.1-localtest-unsigned.pkg -target /
 ```
 
 Then stop ShortcutObserver and start it again from Abracode Shortcuts, or log out and back in: the Observer reads the plug-in folder once, when it starts, and keeps an already loaded plug-in until it quits.

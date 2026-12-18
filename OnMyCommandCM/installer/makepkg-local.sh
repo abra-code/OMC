@@ -11,7 +11,7 @@
 # separate step, and the command to run is printed at the end.
 #
 # Usage: sh makepkg-local.sh [options]
-#   --version <v>        Package version. Default: 6.0.0
+#   --version <v>        Package version. Default: 6.0.1
 #   --artifacts-dir <d>  Where the payload artifacts are. Default: /Users/tkukielk/git/OMC/OnMyCommandCM/installer/build/OnMyCommandCM.xcarchive/Products/Library/Contextual Menu Items
 #   --output-dir <d>     Where the signed package lands. Default: /Users/tkukielk/git/OMC/OnMyCommandCM/installer/dist
 #   --identity <i>       Installer signing identity. Default: (none)
@@ -28,7 +28,7 @@ set -u
 
 # --- The document, frozen at export time --------------------------------------
 project_name='OnMyCommandCM'
-package_version='6.0.0'
+package_version='6.0.1'
 installer_identity=''
 application_identity=''
 artifacts_dir='/Users/tkukielk/git/OMC/OnMyCommandCM/installer/build/OnMyCommandCM.xcarchive/Products/Library/Contextual Menu Items'

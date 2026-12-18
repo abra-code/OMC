@@ -58,7 +58,7 @@
     "NAME" : "OnMyCommandCM",
     "OUTPUT_DIR" : "dist",
     "PACKAGE_NAME" : "${NAME}_${VERSION}.pkg",
-    "VERSION" : "6.0.0"
+    "VERSION" : "6.0.1"
   },
   "SIGNING" : {
     "APPLICATION_IDENTITY" : "",

@@ -64,7 +64,7 @@
 		</dict>
 	</array>
 	<key>CFBundleVersion</key>
-	<string>6.0.0</string>
+	<string>6.0.1</string>
 	<key>CommandEngineLinuxRequires</key>
 	<array>
 		<string>libwebkitgtk-6.0.so.4</string>
