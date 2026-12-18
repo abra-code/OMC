@@ -225,11 +225,15 @@ fi
 # them (it runs nothing of the bundle's, so it works before the packages are installed)
 library_list=()
 read -r -a library_list <<< "$libraries"
-plan="$(/bin/bash "$source_bundle/Contents/Linux/install-applet.sh" --plan "${library_list[@]}")"
+plan="$(/bin/bash "$source_bundle/Contents/Linux/install-applet.sh" --plan "${library_list[@]}" 2>/dev/null)"
 status=$?
 if [ "$status" -ne 0 ]; then
-    printf 'install.sh: %s.app/Contents/Linux/install-applet.sh --plan failed (status %s)\n' "$applet_name" "$status" >&2
-    exit 1
+    # An applet built by an older AppletBuilder has an install-applet.sh without --plan (this
+    # install.sh comes from the AppletBuilder that made the archive): the older route, as for an
+    # archive without libraries=, with no plug-in offered
+    plan=""
+    libraries_listed=""
+    notes+=("$applet_name.app was built by an older AppletBuilder: the libraries it uses are checked after the copy, and the file manager plug-in is not offered.")
 fi
 unknown_libraries=""
 plugin_state=""
@@ -256,7 +260,7 @@ while IFS=' ' read -r kind first second rest; do
     esac
 done <<< "$plan"
 if [ -n "$unknown_libraries" ]; then
-    notes+=("$applet_name uses${unknown_libraries}, and no package is known for it here: install it with the system's package manager.")
+    notes+=("No package is known here for these libraries $applet_name uses:${unknown_libraries}. Install them with the system's package manager.")
 fi
 
 # The plug-in: only for an applet with file services that is registered (its Services listed)
@@ -271,7 +275,13 @@ if [ "$file_services" = "yes" ] && [ "$register" -eq 1 ]; then
                 notes+=("Left out (--no-plugin): $plugin_package; $plugin_manager shows no Services for $applet_name without it.")
             fi
             ;;
-        none) notes+=("$plugin_manager has no file manager Command Engine has a plug-in for: $applet_name's Services are not in a menu.") ;;
+        none)
+            if [ -z "$XDG_CURRENT_DESKTOP" ]; then
+                notes+=("No desktop session here (no XDG_CURRENT_DESKTOP), so no file manager plug-in is installed: run ./install.sh in a terminal on the desktop for $applet_name's Services.")
+            else
+                notes+=("$plugin_manager has no file manager Command Engine has a plug-in for: $applet_name's Services are not in a menu.")
+            fi
+            ;;
     esac
 fi
 
@@ -322,6 +332,17 @@ if [ -n "$plugin_file" ]; then
         checksum_listed "$plugin_file"
         if [ $? -ne 0 ]; then
             plugin_missing_from="The release this archive was made from had no $plugin_package for this system"
+        fi
+    fi
+    # Downloaded on its own (nothing required is): a plug-in that cannot be downloaded is left out,
+    # where a required package stops the install below
+    if [ -z "$plugin_missing_from" ] && [ "$download" -eq 1 ] && [ ${#needed_files[@]} -eq 0 ]; then
+        case "$release_url" in
+            https://*) ;;
+            *) plugin_missing_from="No https release address in install-info to download $plugin_file from" ;;
+        esac
+        if [ ! -x /usr/bin/curl ] && [ ! -x /usr/bin/wget ]; then
+            plugin_missing_from="Neither curl nor wget is installed to download $plugin_file"
         fi
     fi
     if [ -n "$plugin_missing_from" ]; then
@@ -426,7 +447,7 @@ fi
 
 # ---- The screen, and the one question ----------------------------------------------------------
 
-printf '\n%s %s for Linux (%s)\n\n' "$applet_name" "${applet_version:-}" "$architecture"
+printf '\n%s%s for Linux (%s)\n\n' "$applet_name" "${applet_version:+ $applet_version}" "$architecture"
 printf 'This installs:\n'
 for line in "${screen_lines[@]}"; do
     what="${line%%|*}"
@@ -637,6 +658,9 @@ if [ "$register" -eq 1 ]; then
         printf '%s\n' "$register_output"
         printf 'Adding %s to the app list failed (above).\n' "$applet_name"
         result=1
+    elif [ "$file_services" != "yes" ] || [ -z "$plugin_state" ]; then
+        # The screen had nothing on the file manager plug-in (an older archive or applet): its note
+        printf '%s\n' "$register_output" | /usr/bin/sed -n '/^Note: /p'
     fi
 fi
 
