@@ -29,7 +29,7 @@ scan_bash4_isms() {
         warn("${var^^} / ${var,,} case conversion is bash 4+ - use tr") }  # bash4-ok
     /\$\{[A-Za-z_][A-Za-z0-9_]*(\^|,)\}/ {                             # bash4-ok
         warn("${var^} / ${var,} case conversion is bash 4+ - use tr") }    # bash4-ok
-    /\|\&/ { warn("pipe-ampersand is bash 4+ - use 2>&1 |") }          # bash4-ok
+    /\|&/ { warn("pipe-ampersand is bash 4+ - use 2>&1 |") }           # bash4-ok
     /&>>/  { warn("ampersand-append redirect is bash 4+ - use >> file 2>&1") }  # bash4-ok
     /(^|[;& \t])coproc([ \t]|$)/ { warn("coproc is bash 4+") }         # bash4-ok
     /;;&/  { warn("case fallthrough operator is bash 4+") }            # bash4-ok
