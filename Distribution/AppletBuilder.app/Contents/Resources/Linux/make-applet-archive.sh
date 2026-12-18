@@ -121,6 +121,13 @@ if [ ! -x "$bundle/Contents/Linux/install-applet.sh" ]; then
     printf 'No Contents/Linux/install-applet.sh in %s: build it for Linux with AppletBuilder\n' "$bundle" >&2
     exit 1
 fi
+# An applet built by an older AppletBuilder has an install-applet.sh without --plan: the archive
+# still installs, but install.sh then takes the older route (a second question for the applet's
+# libraries after the copy, and no file manager plug-in)
+plan_mode="$(/usr/bin/grep -c -e '--plan)' -- "$bundle/Contents/Linux/install-applet.sh")"
+if [ "$plan_mode" = "0" ]; then
+    printf 'Warning: %s/Contents/Linux/install-applet.sh is from an older AppletBuilder (it has no --plan), so install.sh will ask about the applet'"'"'s libraries separately and not offer the file manager plug-in. Rebuild the applet with a current AppletBuilder (appletbuilder build --force) to give it the current one.\n' "$bundle" >&2
+fi
 if [ ! -f "$runtime_file" ]; then
     printf 'No %s: the applet'"'"'s engine is older than this script; rebuild the applet with a current AppletBuilder, forcing the framework update (appletbuilder build --force: a build of the same engine version keeps the old framework)\n' "$runtime_file" >&2
     exit 1

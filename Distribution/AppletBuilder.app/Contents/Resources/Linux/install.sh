@@ -18,6 +18,7 @@
 #      - optional: for an applet with file services, the plug-in that shows them in this desktop's
 #        file manager (command-engine-files-nautilus, -dolphin or -thunar), unless --no-plugin or
 #        --no-register.
+#      When the install with the plug-in fails, it is tried once more without it.
 #      The package files come from --packages <folder>, else from packages/ beside this script, else
 #      they are downloaded (curl or wget) from the release address in install-info. When
 #      packages.sha256 is there, a file whose checksum does not match is refused, and a plug-in it does
@@ -265,6 +266,7 @@ fi
 
 # The plug-in: only for an applet with file services that is registered (its Services listed)
 plugin_file=""
+plugin_failed=""
 if [ "$file_services" = "yes" ] && [ "$register" -eq 1 ]; then
     case "$plugin_state" in
         installed) already="${already:+$already, }$plugin_package" ;;
@@ -594,6 +596,29 @@ if [ ${#install_items[@]} -gt 0 ]; then
     fi
     "${runner[@]}" "${root_command[@]}" "${install_items[@]}"
     status=$?
+    # The plug-in is optional: when the install with it failed, it is tried once more without it,
+    # so a plug-in apt or dnf cannot install does not keep the required packages out. Not when pkexec
+    # itself failed (126: dismissed, 127: no authentication agent): nothing was tried then. Without
+    # apt-get update: the lists were refreshed a moment ago.
+    if [ "$status" -ne 0 ] && [ -n "$plugin_file" ] && [ "$status" -ne 126 ] && [ "$status" -ne 127 ]; then
+        retry_items=()
+        for item in "${install_items[@]}"; do
+            if [ "$item" != "$package_folder/$plugin_file" ]; then
+                retry_items+=("$item")
+            fi
+        done
+        plugin_failed="$plugin_package"
+        plugin_file=""
+        if [ ${#retry_items[@]} -eq 0 ]; then
+            printf '\nThe installation of %s failed (status %s): going on without it.\n' "$plugin_package" "$status"
+            status=0
+        else
+            printf '\nThe installation with %s failed (status %s): installing without it.\n' "$plugin_package" "$status"
+            as_root="${manager[*]} ${retry_items[*]}"
+            "${runner[@]}" "${manager[@]}" "${retry_items[@]}"
+            status=$?
+        fi
+    fi
     if [ "$status" -ne 0 ]; then
         printf 'The installation failed (status %s). As root: %s\n' "$status" "$as_root" >&2
         exit 1
@@ -667,6 +692,10 @@ fi
 printf '\n%s is installed: %s\n' "$applet_name" "$installed_bundle"
 if [ -n "$unknown_libraries" ]; then
     printf 'Still missing:%s (see above); %s may start without it.\n' "$unknown_libraries" "$applet_name"
+fi
+if [ -n "$plugin_failed" ]; then
+    printf '%s could not be installed (above): %s shows no Services for %s.\n' "$plugin_failed" "$plugin_manager" "$applet_name"
+    result=1
 fi
 if [ -n "$plugin_file" ]; then
     if [ -n "$quit_program" ]; then
