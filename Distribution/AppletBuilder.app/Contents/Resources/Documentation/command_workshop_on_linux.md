@@ -17,11 +17,11 @@ The release has, for each architecture:
 | `AppletBuilder-<version>-linux-<arch>.tar.gz` | AppletBuilder.app and its `install.sh` |
 | `command-engine` (.deb, .rpm) | the system libraries every applet needs |
 | `command-engine-swift-<runtime version>` (.deb, .rpm) | the Swift runtime libraries the engine loads |
-| `command-engine-files-nautilus`, `-thunar`, `-dolphin` (.deb) | Services menus for GNOME Files, Thunar and Dolphin |
+| `command-engine-files-nautilus`, `-thunar`, `-dolphin` (.deb, .rpm) | Services menus for GNOME Files, Thunar and Dolphin |
 
 Unpack the AppletBuilder archive and run `./install.sh`. It installs `command-engine` and the Swift runtime package with apt or dnf when they are missing or older (asking for an administrator password), copies AppletBuilder.app to `~/Applications`, and adds it to the desktop's app list. Options: `--to <folder>`, `--no-register`, `--yes`, `--packages <folder>`.
 
-The file manager packages are installed separately, with `sudo apt install ./command-engine-files-nautilus_<version>-1_<arch>.deb` (or `-thunar`, `-dolphin`); restart the file manager afterward (`nautilus -q`, `thunar -q`). They are made for Debian and Ubuntu only.
+The file manager packages are installed separately, with `sudo apt install ./command-engine-files-nautilus_<version>-1_<arch>.deb` on Debian and Ubuntu, or `sudo dnf install ./command-engine-files-nautilus-<version>-1.<arch>.rpm` on Fedora (or `-thunar`, `-dolphin`); restart the file manager afterward (`nautilus -q`, `thunar -q`).
 
 ### Installing an applet
 

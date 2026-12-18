@@ -10,7 +10,9 @@
 #                                                 the Swift runtime libraries those applets load
 #   command-engine-files-<file manager>_<version>-1_<arch>.deb
 #                                                 the Services plug-ins for GNOME Files, Thunar and
-#                                                 Dolphin (Debian and Ubuntu)
+#                                                 Dolphin
+#   command-engine-files-<file manager>-<version>-1.<arch>.rpm
+#                                                 the same for Fedora
 #   <each file>.sha256, SHA256SUMS
 #
 # and, into a second folder, the files kept privately for each release, never published:
@@ -411,6 +413,17 @@ for file_manager in $file_managers; do
     status=$?
     if [ "$status" -ne 0 ]; then
         fail "make-file-manager-deb.sh $file_manager failed (status $status)"
+    fi
+done
+# The same plug-ins for Fedora, from those packages
+for plugin_deb in "$plugin_packages"/command-engine-files-*.deb; do
+    if [ ! -f "$plugin_deb" ]; then
+        continue
+    fi
+    /bin/bash "$script_folder/make-file-manager-rpm.sh" "$plugin_deb" "$plugin_packages"
+    status=$?
+    if [ "$status" -ne 0 ]; then
+        fail "make-file-manager-rpm.sh $plugin_deb failed (status $status)"
     fi
 done
 

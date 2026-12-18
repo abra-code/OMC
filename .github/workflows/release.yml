@@ -5,8 +5,8 @@
 #     supports, by Linux/Packaging/make-linux-release.sh: AppletBuilder-<version>-linux-<arch>.tar.gz
 #     (AppletBuilder.app with install.sh); the system packages install.sh downloads from this release
 #     when they are missing (command-engine and command-engine-swift-<runtime version>, .deb and .rpm);
-#     the file manager plug-in packages (command-engine-files-<file manager>, .deb). The files kept
-#     privately, never attached to the release, go to a separate artifact,
+#     the file manager plug-in packages (command-engine-files-<file manager>, .deb and .rpm). The
+#     files kept privately, never attached to the release, go to a separate artifact,
 #     private-<version>-linux-<arch>: the tests archives a later Swift runtime is checked against
 #     (command-engine-tests-<version>-<release|debug>-<arch>) and the release programs' debug
 #     information (command-engine-debug-symbols-<version>-<arch>). Artifacts expire: download them

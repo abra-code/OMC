@@ -8,8 +8,9 @@
 # (actionui-verify on one of its windows, and Help's Markdown conversion with mistune), and the
 # helpers must be there. Every program in AppletBuilder.app outside its Python must look for the
 # Swift runtime in the runtime package's folder alone, and carry no debug information
-# (Linux/elf-runpath.py). On Debian and Ubuntu it also installs each file manager plug-in package
-# that is there (command-engine-files-*.deb), with the same library check on its plug-in, and
+# (Linux/elf-runpath.py). It also installs each file manager plug-in package that is there
+# (command-engine-files-*: the .deb ones with apt on Debian and Ubuntu, the .rpm ones with dnf on
+# Fedora, where the release must have them), with the same library check on its plug-in, and
 # removes them again.
 #
 # Meant for a fresh container or box of each system the release supports (Debian 13, Ubuntu 26.04,
@@ -205,48 +206,88 @@ if [ "$status" -ne 0 ] || [ ! -f "$work/help/omc_command_reference.html" ]; then
     fail "AppletBuilder's Help cannot convert its documentation (md2html.py status $status): $converted"
 fi
 
-# The file manager plug-ins: Debian and Ubuntu only (they are released as .deb only).
+# The file manager plug-ins: the .deb packages with apt (Debian, Ubuntu), the .rpm ones with dnf
+# (Fedora). Each is installed (bringing its file manager's libraries), its plug-in must find every
+# library, and it is removed again.
+plugin_files=()
 if [ -x /usr/bin/apt-get ]; then
-    for deb in "$release"/command-engine-files-*.deb; do
-        if [ ! -f "$deb" ]; then
-            continue
+    for package_file in "$release"/command-engine-files-*.deb; do
+        if [ -f "$package_file" ]; then
+            plugin_files+=("$package_file")
         fi
-        name="$(/usr/bin/basename "$deb" | /usr/bin/sed 's/_.*$//')"
-        printf '==> Installing %s\n' "$name"
-        DEBIAN_FRONTEND=noninteractive /usr/bin/apt-get -q -y -o Dpkg::Use-Pty=0 install --no-install-recommends "$deb"
+    done
+elif [ -x /usr/bin/dnf ]; then
+    for package_file in "$release"/command-engine-files-*.rpm; do
+        if [ -f "$package_file" ]; then
+            plugin_files+=("$package_file")
+        fi
+    done
+    if [ "${#plugin_files[@]}" -eq 0 ]; then
+        fail "no command-engine-files-*.rpm in $release: the release has no file manager plug-ins for Fedora"
+    fi
+fi
+for package_file in "${plugin_files[@]}"; do
+    name="$(/usr/bin/basename "$package_file" | /usr/bin/sed -e 's/-[0-9][^-]*-[^-]*\.rpm$//' -e 's/_.*$//')"
+    printf '==> Installing %s\n' "$name"
+    files="$work/$name.files"
+    if [ -x /usr/bin/apt-get ]; then
+        DEBIAN_FRONTEND=noninteractive /usr/bin/apt-get -q -y -o Dpkg::Use-Pty=0 install --no-install-recommends "$package_file"
         status=$?
         if [ "$status" -ne 0 ]; then
-            fail "apt-get could not install $deb (status $status)"
+            fail "apt-get could not install $package_file (status $status)"
         fi
-        files="$work/$name.files"
         /usr/bin/dpkg -L "$name" > "$files"
         status=$?
         if [ "$status" -ne 0 ]; then
             fail "dpkg -L $name failed (status $status)"
         fi
-        plugin_folder="$work/$name.plugins"
-        /bin/mkdir -p "$plugin_folder" || fail "cannot create $plugin_folder"
-        while IFS= read -r file <&3; do
-            case "$file" in
-                *.so)
-                    if [ -f "$file" ]; then
-                        /bin/ln -s "$file" "$plugin_folder/" || fail "cannot link $file"
-                    fi
-                    ;;
-            esac
-        done 3< "$files"
-        check_libraries "$plugin_folder"
+    else
+        /usr/bin/dnf -y -q --setopt=install_weak_deps=False install "$package_file"
         status=$?
         if [ "$status" -ne 0 ]; then
-            fail "$name's plug-in needs libraries the package does not bring"
+            fail "dnf could not install $package_file (status $status)"
         fi
+        /usr/bin/rpm -ql "$name" > "$files"
+        status=$?
+        if [ "$status" -ne 0 ]; then
+            fail "rpm -ql $name failed (status $status)"
+        fi
+    fi
+    plugin_folder="$work/$name.plugins"
+    /bin/mkdir -p "$plugin_folder" || fail "cannot create $plugin_folder"
+    plugin_count=0
+    while IFS= read -r file <&3; do
+        case "$file" in
+            *.so)
+                if [ -f "$file" ]; then
+                    /bin/ln -s "$file" "$plugin_folder/" || fail "cannot link $file"
+                    plugin_count=$((plugin_count + 1))
+                fi
+                ;;
+        esac
+    done 3< "$files"
+    if [ "$plugin_count" -eq 0 ]; then
+        fail "$name installed no plug-in (.so)"
+    fi
+    check_libraries "$plugin_folder"
+    status=$?
+    if [ "$status" -ne 0 ]; then
+        fail "$name's plug-in needs libraries the package does not bring"
+    fi
+    if [ -x /usr/bin/apt-get ]; then
         DEBIAN_FRONTEND=noninteractive /usr/bin/apt-get -q -y -o Dpkg::Use-Pty=0 remove "$name"
         status=$?
         if [ "$status" -ne 0 ]; then
             fail "apt-get could not remove $name (status $status)"
         fi
-    done
-fi
+    else
+        /usr/bin/dnf -y -q remove "$name"
+        status=$?
+        if [ "$status" -ne 0 ]; then
+            fail "dnf could not remove $name (status $status)"
+        fi
+    fi
+done
 
 /bin/rm -rf "$work"
 printf '==> The release installs and every library is found.\n'
