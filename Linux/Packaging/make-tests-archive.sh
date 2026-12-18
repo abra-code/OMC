@@ -78,7 +78,7 @@ if [ ! -x /usr/bin/python3 ] || [ ! -x /usr/bin/tar ]; then
 fi
 
 # The programs, as build-linux.sh leaves them; the helpers are optional, as make-applet-bundle.sh has them
-programs="CommandApplet omc_dialog_control omc_next_command plister b64 filt loco alert notify OMCLinuxUITests OMCLinuxPortTests AlertTests NotifyTests"
+programs="CommandApplet omc_dialog_control omc_next_command pasteboard plister b64 filt loco alert notify OMCLinuxUITests OMCLinuxPortTests AlertTests NotifyTests"
 helpers="ActionUIViewer actionui-verify"
 for program in $programs; do
     if [ ! -x "$products/$program" ]; then
@@ -92,7 +92,7 @@ if [ ! -d "$products/CommandApplet.app/Contents/Frameworks/Command.framework" ];
 fi
 
 # The source tree's parts, from the OMC root and from ActionUI's
-omc_parts="Linux/make-applet-bundle.sh Linux/elf-runpath.py Linux/command-services.py Linux/CommandFramework-Info.plist Linux/Tests Common/OmcVersion.xcconfig CommandFramework/BuiltInDocuments defaults/defaults pasteboard/linux/pasteboard open/open Distribution/AppletBuilder.app/Contents/Resources/Linux Distribution/AppletBuilder.app/Contents/Resources/Agents Distribution/AppletBuilder.app/Contents/Library/Packages Tools/omcitest_tests"
+omc_parts="Linux/make-applet-bundle.sh Linux/elf-runpath.py Linux/command-services.py Linux/CommandFramework-Info.plist Linux/Tests Common/OmcVersion.xcconfig CommandFramework/BuiltInDocuments defaults/defaults open/open Distribution/AppletBuilder.app/Contents/Resources/Linux Distribution/AppletBuilder.app/Contents/Resources/Agents Distribution/AppletBuilder.app/Contents/Library/Packages Tools/omcitest_tests"
 for strings_folder in "$omc_root/CommandFramework"/*.lproj; do
     if [ -d "$strings_folder" ]; then
         omc_parts="$omc_parts CommandFramework/${strings_folder##*/}"

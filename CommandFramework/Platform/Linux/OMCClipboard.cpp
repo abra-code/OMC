@@ -13,9 +13,10 @@
 //    front (a file opened from the file manager) may see none.
 //  - In an OMC test launch nothing reads the desktop's clipboard: the run's own general pasteboard
 //    is read, as on macOS (OMCTestHost.h), through the framework's pasteboard tool
-//    (pasteboard/linux/pasteboard keeps named pasteboards as files; the engine's environment has
+//    (pasteboard/linux/pasteboard.c keeps named pasteboards as files; the engine's environment has
 //    OMC_TEST_PASTEBOARD_PREFIX, which makes the tool's "general" the run's board).
 //  - No paste into the front app: Wayland gives an app no way to send keystrokes to another.
+//  - Writing is the pasteboard tool's, through the applet (OMCClipboardServer.cpp).
 //  Main thread only.
 //
 

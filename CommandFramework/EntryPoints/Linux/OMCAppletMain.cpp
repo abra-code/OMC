@@ -36,6 +36,7 @@
 #include "OMCWindowHost.h"
 #include "Linux/OMCDesktopRegistration.h"
 #include "Linux/OMCRuntimeRecord.h"
+#include "Linux/OMCClipboardServer.h"
 #include "OMCLog.h"
 #include "ACFString.h"
 #include "CFObj.h"
@@ -163,6 +164,8 @@ OnStartup(GApplication *inApp, gpointer)
 	// under GLib's loop from now, not only once the first window is filled: the launch commands and
 	// a Python handler may need it before any window
 	actionUIInstallMainLoopBridge();
+	// The pasteboard tool's "general" pasteboard: the desktop's clipboard through this applet
+	(void)OMCStartClipboardServer();
 	OMCHandleAppLifecycleEvent(OMCAppLifecycleEvent::WillLaunch);
 	OMCAppletActions actions;
 	actions.runMainCommand = AppletRunMainCommand;
@@ -355,6 +358,7 @@ OnShutdown(GApplication *inApp, gpointer)
 	(void)inApp;
 	OMCHandleAppLifecycleEvent(OMCAppLifecycleEvent::WillTerminate);
 	sHost->applet.reset();
+	OMCStopClipboardServer();
 }
 
 // Idle: the launch has finished, no command is running or waiting to run (a task manager counts

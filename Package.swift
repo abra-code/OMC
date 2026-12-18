@@ -112,6 +112,7 @@ let package = Package(
         .executable(name: "notify", targets: ["notify"]),
         .executable(name: "omc_next_command", targets: ["omc_next_command"]),
         .executable(name: "omc_dialog_control", targets: ["omc_dialog_control"]),
+        .executable(name: "pasteboard", targets: ["pasteboard"]),
         // The applet executable: copied into an applet bundle as its CFBundleExecutable, renamed
         // (Linux/make-applet-bundle.sh); build-linux.sh makes CommandApplet.app, the master applet
         .executable(name: "CommandApplet", targets: ["CommandApplet"]),
@@ -182,6 +183,9 @@ let package = Package(
         ),
         tool("omc_next_command", ["OMCCommon"]),
         tool("omc_dialog_control", ["OMCCommon"]),
+        // The pasteboard tool: plain C with no Foundation, so it needs no Swift runtime; linked with the
+        // engine's runtime path all the same, which make-applet-bundle.sh checks every program for
+        .executableTarget(name: "pasteboard", path: "Linux/Targets/pasteboard", cSettings: cSettings, linkerSettings: [.unsafeFlags(buildID + engineRuntimeFolders.flatMap { ["-Xlinker", "-rpath", "-Xlinker", $0] })]),
         tool("CommandApplet", ["Command"]),
 
         // Linux checks of what macOS covers with the XCTest suite: run each with its arguments

@@ -25,9 +25,9 @@
 #                                   makes archives for others from release engines only)
 #       omc_*.json                  the engine's built-in windows (CommandFramework/BuiltInDocuments)
 #       <lang>.lproj/Private.strings  the engine's own texts (CommandFramework/*.lproj)
-#       Support/                    the support tools (omc_dialog_control, omc_next_command, ...,
-#                                   the defaults script from defaults/, the pasteboard script
-#                                   from pasteboard/linux/, the open script from open/,
+#       Support/                    the support tools (omc_dialog_control, omc_next_command,
+#                                   pasteboard, ..., the defaults script from defaults/, the
+#                                   open script from open/,
 #                                   ActionUI's linux-app-entry.py from ../ActionUI/Scripts, and
 #                                   command-services.py from Linux/)
 #
@@ -94,7 +94,7 @@ if [ ! -x "$executable" ]; then
     printf 'No CommandApplet executable in the products folder: %s\n' "$products" >&2
     exit 1
 fi
-tools="omc_dialog_control omc_next_command plister b64 filt loco alert notify"
+tools="omc_dialog_control omc_next_command pasteboard plister b64 filt loco alert notify"
 for tool in $tools; do
     if [ ! -x "$products/$tool" ]; then
         printf 'No %s in the products folder: %s\n' "$tool" "$products" >&2
@@ -473,14 +473,6 @@ if [ "$status" -ne 0 ]; then
     exit 1
 fi
 /bin/chmod 755 "$framework/Support/defaults"
-# The named pasteboards, a script on Linux (pasteboard/linux/pasteboard; macOS has the Objective-C tool)
-/bin/cp -- "$omc_root/pasteboard/linux/pasteboard" "$framework/Support/pasteboard"
-status=$?
-if [ "$status" -ne 0 ]; then
-    printf 'Cannot copy the pasteboard tool into the framework\n' >&2
-    exit 1
-fi
-/bin/chmod 755 "$framework/Support/pasteboard"
 # Opening files, folders and applications, a script on both systems (open/open)
 /bin/cp -- "$omc_root/open/open" "$framework/Support/open"
 status=$?

@@ -16,11 +16,17 @@ DESCRIPTION
 
 ## On Linux
 
-The same command line, from a script (`pasteboard/linux/pasteboard` in the repository) in the framework's Support folder:
+The same command line, from a program (`pasteboard/linux/pasteboard.c` in the repository) in the framework's Support folder:
 
 - A named pasteboard is a file in a private folder of the user's: `$XDG_RUNTIME_DIR/omc-pasteboards` (which lives as long as the login session, as macOS's pasteboard server does), or `${TMPDIR:-/tmp}/omc-pasteboards-<user id>` when `XDG_RUNTIME_DIR` is not set; `OMC_PASTEBOARD_PATH`, a folder, takes their place. Any name works, `/` and spaces included.
 - `put`/`set` with a string stores it as given; with no string, stdin as it comes. `get` prints the value with nothing added; a pasteboard never written prints nothing.
-- `general` and `find`, the system clipboard on macOS, are not available on Linux yet (exit status 1): a command-line tool cannot keep the clipboard on Wayland after it exits.
-- A name that merely starts with `general` or `find` (`findSelection`) is a named pasteboard on Linux; on macOS it is the general or find pasteboard. Use other names for your own pasteboards.
+- `general` is the desktop's clipboard, reached through the applet that runs the command: a command-line tool cannot keep the clipboard on Wayland after it exits, so the running applet takes it and serves it. So:
+  - It works from the applet's commands only (they have `OMC_APP_PROCESS_ID`); from a terminal it fails with exit status 1.
+  - On Wayland the desktop lets only an app with a window in front change or read the clipboard: set it from a command run from the applet's window or menu. Without one, `set` has no effect and `get` prints nothing (both exit 0, as the applet cannot tell).
+  - The text stays on the clipboard after the applet quits when the desktop keeps it, as GNOME does; elsewhere that depends on the desktop's clipboard manager.
+  - A command that the applet waits for (`WAIT_FOR_TASK_COMPLETION`) cannot use it: the applet answers only after the command ends, so the tool gives up after 10 seconds.
+  - Text only, as on macOS; `set` refuses text that is not UTF-8.
+- Linux has no `find` pasteboard: `find` is a named pasteboard there.
+- A name that merely starts with `general` (`generalNotes`) is a named pasteboard on Linux; on macOS it is the general pasteboard. Use other names for your own pasteboards.
 
 **Tests.** In an OMC test launch (`appletbuilder itest`), every pasteboard, `general` included, is the run's own, on both systems, and the engine reads the run's `general` as the clipboard. On Linux the run's pasteboards are files in the run's own folder (`OMC_PASTEBOARD_PATH`), so they go with it.

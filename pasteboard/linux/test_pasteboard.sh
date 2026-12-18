@@ -1,5 +1,5 @@
 #!/bin/bash
-# test_pasteboard.sh <pasteboard> - checks the Linux pasteboard tool (pasteboard/linux/pasteboard).
+# test_pasteboard.sh <pasteboard> - checks the Linux pasteboard tool (pasteboard/linux/pasteboard.c).
 # Run on Linux: every check uses its own XDG_RUNTIME_DIR in a scratch folder, so the user's
 # pasteboards are never touched.
 
@@ -89,6 +89,13 @@ check "a 100-character name" "long" "$out"
 run "findSelection" set "named"
 run "findSelection" get
 check "a name starting with find is a named board" "named" "$out"
+# The file names are the shell version's, so applets built with either share their boards: a
+# mapped name is its bytes with every other one made "_", cut to 96, then "." and its POSIX cksum
+for odd in "a/b" "$(printf 'new\nline')" "caf$(printf '\303\251')" "$(printf '%0120d' 7)" "with space"; do
+    expected="$(printf '%s' "$odd" | LC_ALL=C /usr/bin/tr -c 'A-Za-z0-9._-' '_' | /usr/bin/cut -c1-96).$(printf '%s' "$odd" | /usr/bin/cksum | /usr/bin/cut -d' ' -f1)"
+    run "$odd" set "compat"
+    check "the file name of $(printf '%s' "$odd" | /usr/bin/tr '\n' '~' | /usr/bin/cut -c1-20) is the shell version's" "yes" "$([ -f "$boards/$expected" ] && echo yes)"
+done
 value=$(printf '%s' "$(/usr/bin/head -c 200000 /dev/zero | /usr/bin/tr '\0' 'v')")
 printf '%s' "$value" | "$tool" Big set
 run Big get
@@ -105,10 +112,35 @@ case "$err" in
     *"Unknown pasteboard operation"*) pass "with the macOS tool's message" ;;
     *) fail "with the macOS tool's message" "$err" ;;
 esac
+# "general" is the desktop's clipboard, through the applet that runs the command (its clipboard
+# port); no automated check runs a real applet yet. Here: no applet to ask.
+unset OMC_APP_PROCESS_ID
 run general set "clip"
-check "general without a test prefix is refused" "1" "$rc"
+check "general outside an applet (no OMC_APP_PROCESS_ID) fails" "1" "$rc"
+case "$err" in
+    *"OMC_APP_PROCESS_ID is not set"*) pass "and says why" ;;
+    *) fail "and says why" "$err" ;;
+esac
+export OMC_APP_PROCESS_ID=999999999
+run general get
+check "general with no applet listening fails" "1" "$rc"
+case "$err" in
+    *"no running applet with process id 999999999"*) pass "and names the process id" ;;
+    *) fail "and names the process id" "$err" ;;
+esac
+export OMC_APP_PROCESS_ID=12x
+run general get
+check "a process id that is not a number is no applet" "1" "$rc"
+unset OMC_APP_PROCESS_ID
+check "general never makes a board's file" "" "$(/bin/ls "$boards" | /usr/bin/grep '^general')"
+/usr/bin/mkfifo "$boards/Fifo.plain"
+run Fifo get
+check "a FIFO at a board's name is no board, and get does not wait on it" "0:" "$rc:$out"
+/bin/rm -f "$boards/Fifo.plain"
+run find set "found"
 run find get
-check "and so is find" "1" "$rc"
+check "find is a named board on Linux" "found" "$out"
+check "with a file of its own" "yes" "$([ -f "$boards/find.plain" ] && echo yes)"
 
 echo "== the test prefix =="
 export OMC_TEST_PASTEBOARD_PREFIX="omcitest.1.abc"
