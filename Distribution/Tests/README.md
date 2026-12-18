@@ -11,7 +11,7 @@ open as a project in itself. `Documentation/omctest_guide.md` is the reference f
 writing the files; this README is the map of what AppletBuilder does and how much
 of it is covered.
 
-Current state: **706 checks across 7 files, all passing** when run on a copy of
+Current state: **724 checks across 7 files, all passing** when run on a copy of
 the bundle (the self-guard checks of `50-thin-python` fail on the bundle in place
 in the repository; fewer where `defaults` cannot reach cfprefsd - see section 4 -
 which skips two sections and says so).
@@ -68,14 +68,14 @@ a build phase can be tested by reading its transcript instead of a window
 | I | Build pipeline proper | `build`, `run`, `buildrun.loaded` | - | **not covered** |
 | J | Help viewer | `help.*` (10), `lib.help.sh` | - | **not covered** |
 | K | Settings | `settings.*` (3) | - | **not covered** |
-| L | Error/reference windows | `show.errors`, `show.reference` | indirectly, via `chain_asked` | thin |
+| L | Error, reference and template windows | `show.errors`, `show.reference`, `show.template` | indirectly, via `chain_asked` | thin |
 | M | Embedded-Python thinning | `thin.python`, `applet_thin_python` | `50-thin-python` | good |
 | N | Linux PNG icon | `icon_png.py` | `60-icon-png` | good |
 | O | Install Agent Skill | `skill.*` (5), `lib.skill.sh`, `install_agent_skill.py` | `70-agent-skill` | good |
 
 ### What each test file establishes
 
-**`10-project.test.sh`** (53 checks) - the path before anything else. `main` routes
+**`10-project.test.sh`** (67 checks) - the path before anything else. `main` routes
 a dropped `.app` to the project window and anything else to New Applet, and refuses
 a directory named `.app` with no `Info.plist`. `project.init` and `general.loaded`
 both claim the applet from the hand-off pasteboard (they race, and either can win).
@@ -84,7 +84,7 @@ Renaming derives a bundle id, writes it through to the plist, and is a no-op whe
 the name has not actually changed. `cleanup_state` clears every key, not just the
 path.
 
-**`20-editors.test.sh`** (127 checks) - the same machine three times over: a table,
+**`20-editors.test.sh`** (161 checks) - the same machine three times over: a table,
 a detail pane, a dirty flag, a fingerprint of the file as loaded, and a three-way
 alert when the file changed underneath. All three branches of that alert are
 exercised, because that is where a wrong answer silently destroys a user's work:
@@ -92,12 +92,12 @@ Save Anyway overwrites, Reload from Disk keeps the disk copy and does not write,
 Cancel leaves both copies alone and keeps the document dirty. Also: the UI Files
 table excludes the command manifest, a `.nib` left from before 6.0 gets only the buttons that apply to
 it and says it is unused, Prettify and Validate report through the error window, the Commands tab edits
-one manifest entry in place, and invalid JSON never reaches the manifest. Two sections guard things a handler
+one manifest entry in place, invalid JSON never reaches the manifest, and the Element picker shows a template (its ids moved to the next free ones) in its window and puts nothing on the clipboard. Two sections guard things a handler
 test cannot reach on its own: that a manifest save leaves the file's permissions
 alone, and that every `mktemp` template in the shipped bundle - handlers, agent
 CLI, helpers and the applet templates themselves - ends in its `X`s.
 
-**`30-validation.test.sh`** (77 checks) - the gate every build passes through.
+**`30-validation.test.sh`** (159 checks) - the gate every build passes through.
 Scripts are checked with the shell OMC would actually run them with, so bash-only
 syntax in a `.sh` file is an error with an explanation. The bash-4 heuristic scanner
 is checked construct by construct, along with both of its escape hatches (comments,
@@ -111,7 +111,7 @@ non-zero, so an option arriving as the last argv token spins the parser forever 
 100% CPU. Every command that takes an option value is checked, under a hard time
 cap - without one, a regression would hang the suite instead of failing it.
 
-**`40-build-hygiene.test.sh`** (50 checks) - what the build refuses to ship.
+**`40-build-hygiene.test.sh`** (76 checks) - what the build refuses to ship.
 `clean_build_junk` is the last thing between a working tree and a signed artifact,
 and the property under test is that it is **loud**: it names what it removed, names
 config directories individually rather than folding them into a count, reports a
@@ -131,7 +131,7 @@ inherited prefix is never overruled, which is what omctest's own isolation rests
 on). Every check strips `PYTHONPYCACHEPREFIX` from the child first: the harness
 exports its own, and would otherwise answer for the applet.
 
-**`50-thin-python.test.sh`** (164 checks) - Python thinning, from the
+**`50-thin-python.test.sh`** (177 checks) - Python thinning, from the
 arguments up. The analysis it drives is Python-Embedding's and is tested there;
 what belongs here is every decision AppletBuilder makes around it, so the front
 end is named through `AB_THIN_PYTHON_TOOL` and pointed at

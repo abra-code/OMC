@@ -61,7 +61,7 @@ The usual flow is to write and review the plan against your development copy - p
 - **Save** — writes to disk
 - **Edit** — opens in external editor
 
-The Element template picker (top right of UI Files panel) inserts a starter snippet for any element type.
+The Element picker (top right of UI Files panel) shows the ActionUI JSON template of the element you pick in a window, to copy from and paste into your file. Its ids already come after the largest id in the file you are editing, so it can be pasted in as it is. The View entry shows the properties every element accepts.
 
 **The executable's own identity.** Every signing (New Applet and Build) first gives the applet's executable in `Contents/MacOS` a Mach-O UUID of its own, derived from the bundle identifier. The executable is a copy of AppletBuilder's, and macOS identifies a program by that UUID for Local Network privacy: with one UUID in every applet, the "find devices on local networks" prompt and the row in System Settings > Privacy & Security > Local Network name whichever applet the Mac saw first, and one answer applies to all of them. The UUID depends only on the bundle identifier, so it is the same after every build and engine update and the user is not asked again; changing the bundle identifier makes the applet a new program to macOS. `Command.framework` is not changed. An applet that reaches the local network (or starts a tool that does) should also carry `NSLocalNetworkUsageDescription` in its Info.plist, the sentence macOS shows in the prompt. An applet built before this change keeps the shared UUID until it is built again. `Scripts/macho_set_uuid.py --show <executable>` in AppletBuilder prints the UUIDs.
 

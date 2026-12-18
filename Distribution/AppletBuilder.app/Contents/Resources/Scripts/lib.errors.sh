@@ -25,3 +25,12 @@ show_reference() {
     "$pasteboard_tool" "$APPLET_BUILDER_REFERENCE_PB" set "$content"
     "$next_cmd" "$cmd_guid" "AppletBuilder.show.reference"
 }
+
+APPLET_BUILDER_TEMPLATE_PB="APPLET_BUILDER_TEMPLATE"
+
+# Show an element's JSON template in an output window, for the user to copy from
+show_template() {
+    local content="$1"
+    "$pasteboard_tool" "$APPLET_BUILDER_TEMPLATE_PB" set "$content"
+    "$next_cmd" "$cmd_guid" "AppletBuilder.show.template"
+}

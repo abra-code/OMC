@@ -462,6 +462,67 @@ check "the reload shows the disk copy as JSON" "$(order_text OnDisk)" "$(ui_valu
 check "not as an XML fragment" "0" "$(ui_value $CMD_DETAIL_ID | /usr/bin/grep -c '<dict>')"
 check "the pane says what happened" "Reloaded (changed externally)" "$(ui_value $CMD_EDITED_LABEL_ID)"
 
+section "21. the Element picker shows a template in a window and copies nothing"
+# The template goes to the "Element Template" output window through its private
+# board; the clipboard (the stub's "general" board) is left alone.
+template_pb="APPLET_BUILDER_TEMPLATE"
+"$AB_PASTEBOARD" "$template_pb" set ""
+"$AB_PASTEBOARD" general set "before"
+chains_reset
+ui_reset
+omc_control $UI_TEMPLATE_PICKER_ID "Text"
+omc_control $UI_DETAIL_ID '{ "type": "VStack", "id": 4, "content": [ { "type": "Text", "id": 9 } ] }'
+omc_run AppletBuilder.uifiles.template.show
+check_status "uifiles.template.show succeeded" 0
+check "it asked for the template window"     "1"      "$(chain_asked AppletBuilder.show.template)"
+check "the template is the Text element"     "1"      "$("$AB_PASTEBOARD" "$template_pb" get | /usr/bin/grep -c '"type": "Text"')"
+check "with the next id free in the file"    "1"      "$("$AB_PASTEBOARD" "$template_pb" get | /usr/bin/grep -c '"id": 10')"
+check "the clipboard is untouched"           "before" "$("$AB_PASTEBOARD" general get)"
+check "the status line is left alone"        ""       "$(ui_value $UI_EDITED_LABEL_ID)"
+
+# A template with several ids moves all of them together: the smallest becomes the
+# next free id and the gaps between them stay, so no id in it is already taken
+ids_of_template() {
+    "$AB_PASTEBOARD" "$template_pb" get | /usr/bin/grep -o '"id": [0-9]*' | /usr/bin/grep -o '[0-9]*$' | /usr/bin/tr '\n' ' '
+}
+omc_control $UI_TEMPLATE_PICKER_ID "List"
+omc_run AppletBuilder.uifiles.template.show
+check_status "the List template succeeded"   0
+check "List's ids 1, 10, 11 move up by 9"    "10 19 20 " "$(ids_of_template)"
+omc_control $UI_TEMPLATE_PICKER_ID "HSplitView"
+omc_run AppletBuilder.uifiles.template.show
+check "HSplitView's ids 2, 3 become 10, 11"  "10 11 "    "$(ids_of_template)"
+omc_control $UI_DETAIL_ID ''
+omc_run AppletBuilder.uifiles.template.show
+check "in a file with no ids they start at 1" "1 2 "     "$(ids_of_template)"
+omc_control $UI_TEMPLATE_PICKER_ID "Text"
+omc_control $UI_DETAIL_ID '{ "type": "VStack", "id": 4, "content": [ { "type": "Text", "id": 9 } ] }'
+omc_run AppletBuilder.uifiles.template.show
+
+# The window's own handler prints the board once and empties it
+omc_run AppletBuilder.show.template
+check_status "show.template succeeded" 0
+check "the board is emptied once shown"      ""       "$("$AB_PASTEBOARD" "$template_pb" get)"
+
+# View is the property reference, in its own window
+chains_reset
+omc_control $UI_TEMPLATE_PICKER_ID "View"
+omc_run AppletBuilder.uifiles.template.show
+check_status "the View entry succeeded" 0
+check "it asked for the reference window"    "1"      "$(chain_asked AppletBuilder.show.reference)"
+check "not the template window"              "0"      "$(chain_asked AppletBuilder.show.template)"
+"$AB_PASTEBOARD" APPLET_BUILDER_REFERENCE set ""
+
+# A name that is not a file in Documentation/Elements
+chains_reset
+ui_reset
+omc_control $UI_TEMPLATE_PICKER_ID "../Elements/Text"
+omc_run AppletBuilder.uifiles.template.show
+check_status "a path for a name is refused" 1
+check "and says so"                          "Template not found: ../Elements/Text" "$(ui_value $UI_EDITED_LABEL_ID)"
+check "and shows nothing"                    "0"      "$(chain_asked AppletBuilder.show.template)"
+"$AB_PASTEBOARD" general set ""
+
 section "reveal and edit go through the open tool, and nothing opens"
 # omctest's open stub records each call (opened_count / opened_mention) instead of
 # showing the Finder or starting an editor

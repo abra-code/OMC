@@ -479,7 +479,7 @@
       "NAME": "AppletBuilder"
     },
     {
-      "COMMAND_ID": "AppletBuilder.uifiles.template.copy",
+      "COMMAND_ID": "AppletBuilder.uifiles.template.show",
       "EXECUTION_MODE": "exe_script_file",
       "NAME": "AppletBuilder"
     },
@@ -630,6 +630,21 @@
         "WINDOW_HEIGHT": 800,
         "WINDOW_POSITION": "cascade",
         "WINDOW_TITLE": "Base View Properties",
+        "WINDOW_TYPE": "regular",
+        "WINDOW_WIDTH": 500
+      }
+    },
+    {
+      "NOTES": "Shared: Element template output window",
+      "COMMAND_ID": "AppletBuilder.show.template",
+      "EXECUTION_MODE": "exe_script_file_with_output_window",
+      "NAME": "AppletBuilder",
+      "OUTPUT_WINDOW_SETTINGS": {
+        "TEXT_FONT": "Menlo",
+        "TEXT_SIZE": 11,
+        "WINDOW_HEIGHT": 500,
+        "WINDOW_POSITION": "cascade",
+        "WINDOW_TITLE": "Element Template",
         "WINDOW_TYPE": "regular",
         "WINDOW_WIDTH": 500
       }

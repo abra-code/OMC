@@ -200,7 +200,8 @@
                 "pickerStyle": "menu",
                 "controlSize": "small",
                 "hidden": true,
-                "actionID": "AppletBuilder.uifiles.template.copy"
+                "help": "Show an element's ActionUI JSON template in a window, to copy from",
+                "actionID": "AppletBuilder.uifiles.template.show"
               }
             },
             {
