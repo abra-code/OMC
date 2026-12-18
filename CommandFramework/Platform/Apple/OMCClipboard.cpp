@@ -387,3 +387,9 @@ OMCPasteIntoFrontApp()
 	CGEventPost(kCGHIDEventTap, cmdUp);
 	return true;
 }
+
+void
+OMCServiceClipboardRequests()
+{
+	// Nothing: the pasteboard tool talks to the system's pasteboard server, not to the app
+}

@@ -73,7 +73,7 @@ enum { kPlainNameMaxLength = 96 };
 
 // How long the tool waits for the applet: it may be busy for a moment (a window being built), and
 // it waits up to 2 seconds itself for another app that owns the clipboard. A command that keeps the
-// applet waiting for it (WAIT_FOR_TASK_COMPLETION) is not answered until it ends: the tool gives up.
+// applet waiting for it (WAIT_FOR_TASK_COMPLETION) is answered from the applet's wait.
 enum { kSendTimeoutSeconds = 5, kReplyTimeoutSeconds = 10 };
 
 typedef struct
@@ -568,7 +568,7 @@ UseClipboard(bool inSet, const char *inValue)
 	if(!replied)
 	{
 		if((connectionErrno == EAGAIN) || (connectionErrno == EWOULDBLOCK))
-			fprintf(stderr, "pasteboard: the applet did not answer for the clipboard in time (a command it waits for cannot use the clipboard)\n");
+			fprintf(stderr, "pasteboard: the applet did not answer for the clipboard in time\n");
 		else
 			fprintf(stderr, "pasteboard: the applet's clipboard port failed (%s)\n", strerror(connectionErrno));
 		free(reply);

@@ -24,7 +24,7 @@ The same command line, from a program (`pasteboard/linux/pasteboard.c` in the re
   - It works from the applet's commands only (they have `OMC_APP_PROCESS_ID`); from a terminal it fails with exit status 1.
   - On Wayland the desktop lets only an app with a window in front change or read the clipboard: set it from a command run from the applet's window or menu. Without one, `set` has no effect and `get` prints nothing (both exit 0, as the applet cannot tell).
   - The text stays on the clipboard after the applet quits when the desktop keeps it, as GNOME does; elsewhere that depends on the desktop's clipboard manager.
-  - A command that the applet waits for (`WAIT_FOR_TASK_COMPLETION`) cannot use it: the applet answers only after the command ends, so the tool gives up after 10 seconds.
+  - A command that the applet waits for (`WAIT_FOR_TASK_COMPLETION`) can set the clipboard, but `get` there reads only text the applet itself put on the clipboard; another app's clipboard fails with a message (exit status 1).
   - Text only, as on macOS; `set` refuses text that is not UTF-8.
 - Linux has no `find` pasteboard: `find` is a named pasteboard there.
 - A name that merely starts with `general` (`generalNotes`) is a named pasteboard on Linux; on macOS it is the general pasteboard. Use other names for your own pasteboards.

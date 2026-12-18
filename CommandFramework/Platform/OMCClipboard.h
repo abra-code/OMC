@@ -29,3 +29,9 @@ CFStringRef OMCCopyClipboardText(long inReplaceOption);
 // reason is logged, and the first time in a process macOS is asked to show its permission prompt.
 // Returns whether the keystroke was sent.
 bool OMCPasteIntoFrontApp();
+
+// During a synchronous wait on the main thread (WAIT_FOR_TASK_COMPLETION): answers the clipboard
+// requests the waited command's tools have sent, which would otherwise wait for the wait to end.
+// Linux: the applet's clipboard port (Platform/Linux/OMCClipboardServer.cpp). macOS: nothing, as the
+// pasteboard tool uses the system's pasteboard there.
+void OMCServiceClipboardRequests();

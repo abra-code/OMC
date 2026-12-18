@@ -14,17 +14,21 @@
 //    goes out when the read ends, or after 2 seconds with no text, for an owner that never answers.
 //  - In an OMC test launch the desktop's clipboard is never used (OMCTestHost.h): the handlers'
 //    tool uses the run's own boards, and a request that arrives anyway is refused.
-//  - The main thread waiting for a command (WAIT_FOR_TASK_COMPLETION) does not run this context,
-//    so that command's own requests are answered only after it ends; its tool gives up first.
+//  - The main thread waiting for a command (WAIT_FOR_TASK_COMPLETION) does not run this context; its
+//    passes call OMCServiceClipboardRequests instead, which accepts, reads and replies without it.
+//    There a set is done as usual and a get reads only text this applet owns: another app's
+//    clipboard comes by a transfer that needs the main context, so that get fails at once.
 //
 
 #include "OMCClipboardServer.h"
+#include "OMCClipboard.h"
 #include "OMCClipboardPort.h"
 #include "OMCUnixSocketAddress.h"
 #include "OMCTestHost.h"
 #include "OMCLog.h"
 #include <gtk/gtk.h>
 #include <glib-unix.h>
+#include <poll.h>
 #include <sys/socket.h>
 #include <cerrno>
 #include <climits>
@@ -80,6 +84,38 @@ DesktopClipboard()
 	return (display != nullptr) ? gdk_display_get_clipboard(display) : nullptr;
 }
 
+gboolean ConnectionWritable(gint inFD, GIOCondition inCondition, gpointer inData);
+
+// Sends what the socket takes of the reply now. True while part of it is left: a watch sends the
+// rest from the main context, or the next OMCServiceClipboardRequests pass of a wait does. False
+// once the connection is closed (all sent, or failed): the caller must not touch it then.
+bool
+SendPending(Connection *inConnection)
+{
+	while(inConnection->sent < inConnection->reply.size())
+	{
+		// MSG_NOSIGNAL: a tool that exits meanwhile gives EPIPE rather than SIGPIPE killing the applet
+		ssize_t n = send(inConnection->fd, inConnection->reply.data() + inConnection->sent, inConnection->reply.size() - inConnection->sent, MSG_NOSIGNAL);
+		if(n < 0)
+		{
+			if(errno == EINTR)
+				continue;
+			if((errno == EAGAIN) || (errno == EWOULDBLOCK))
+			{
+				// The rest when the tool has read some
+				if(inConnection->watch == 0)
+					inConnection->watch = g_unix_fd_add(inConnection->fd, (GIOCondition)(G_IO_OUT | G_IO_HUP | G_IO_ERR), ConnectionWritable, inConnection);
+				if(inConnection->watch != 0)
+					return true;
+			}
+			break;
+		}
+		inConnection->sent += (size_t)n;
+	}
+	Close(inConnection); // sent, or failed
+	return false;
+}
+
 gboolean
 ConnectionWritable(gint inFD, GIOCondition inCondition, gpointer inData)
 {
@@ -90,25 +126,11 @@ ConnectionWritable(gint inFD, GIOCondition inCondition, gpointer inData)
 		Close(connection); // the tool gave up: removes this watch
 		return G_SOURCE_REMOVE;
 	}
-	while(connection->sent < connection->reply.size())
-	{
-		// MSG_NOSIGNAL: a tool that exits meanwhile gives EPIPE rather than SIGPIPE killing the applet
-		ssize_t n = send(connection->fd, connection->reply.data() + connection->sent, connection->reply.size() - connection->sent, MSG_NOSIGNAL);
-		if(n < 0)
-		{
-			if(errno == EINTR)
-				continue;
-			if((errno == EAGAIN) || (errno == EWOULDBLOCK))
-				return G_SOURCE_CONTINUE; // the rest when the tool has read some
-			break;
-		}
-		connection->sent += (size_t)n;
-	}
-	Close(connection); // sent, or failed
-	return G_SOURCE_REMOVE;
+	return SendPending(connection) ? G_SOURCE_CONTINUE : G_SOURCE_REMOVE; // closed: SendPending removed this watch
 }
 
-// Sends inStatus and inText as the connection's reply, from the default main context
+// Sends inStatus and inText as the connection's reply: what the socket takes at once, the rest later
+// (SendPending). Sending at once is what lets a wait's pass answer without the main context.
 void
 Reply(Connection *inConnection, char inStatus, const std::string &inText)
 {
@@ -129,9 +151,7 @@ Reply(Connection *inConnection, char inStatus, const std::string &inText)
 	inConnection->reply.push_back(inStatus);
 	inConnection->reply.append(inText);
 	inConnection->sent = 0;
-	inConnection->watch = g_unix_fd_add(inConnection->fd, (GIOCondition)(G_IO_OUT | G_IO_HUP | G_IO_ERR), ConnectionWritable, inConnection);
-	if(inConnection->watch == 0)
-		Close(inConnection);
+	(void)SendPending(inConnection);
 }
 
 void
@@ -201,8 +221,33 @@ FindShared(Connection *inConnection)
 	return nullptr;
 }
 
+// The text of a clipboard this applet owns, from its own content, with no transfer: a read that a
+// wait's pass can make. False when the applet does not own the clipboard.
+bool
+CopyLocalText(GdkClipboard *inClipboard, std::string &outText)
+{
+	outText.clear();
+	if(!gdk_clipboard_is_local(inClipboard))
+		return false;
+	GdkContentProvider *content = gdk_clipboard_get_content(inClipboard);
+	if(content == nullptr)
+		return true; // emptied by this applet
+	GValue value = G_VALUE_INIT;
+	g_value_init(&value, G_TYPE_STRING);
+	if(gdk_content_provider_get_value(content, &value, nullptr))
+	{
+		const char *text = g_value_get_string(&value);
+		if(text != nullptr)
+			outText = text;
+	}
+	g_value_unset(&value);
+	return true; // owned but not text: no text, as on macOS
+}
+
+// inInWait: called from a wait's pass (OMCServiceClipboardRequests), where the main context does not
+// run, so nothing may wait for it
 void
-Handle(Connection *inConnection)
+Handle(Connection *inConnection, bool inInWait)
 {
 	char operation = inConnection->request[4];
 	GdkClipboard *clipboard = DesktopClipboard();
@@ -233,7 +278,19 @@ Handle(Connection *inConnection)
 		{
 			gdk_clipboard_set_text(clipboard, text.c_str());
 		}
+		// Sent to the desktop now: in a wait's pass the main context would not send it until the wait ends
+		gdk_display_flush(gdk_clipboard_get_display(clipboard));
 		Reply(inConnection, OMC_CLIPBOARD_PORT_DONE, std::string());
+	}
+	else if((operation == OMC_CLIPBOARD_PORT_GET) && inInWait)
+	{
+		// Another app's clipboard comes by a transfer that needs the main context, which a wait does
+		// not run: refused at once rather than left to the tool's time limit
+		std::string text;
+		if(CopyLocalText(clipboard, text))
+			Reply(inConnection, OMC_CLIPBOARD_PORT_DONE, text);
+		else
+			Reply(inConnection, OMC_CLIPBOARD_PORT_FAILED, "a command the applet waits for (WAIT_FOR_TASK_COMPLETION) can read only the text its applet put on the clipboard");
 	}
 	else if(operation == OMC_CLIPBOARD_PORT_GET)
 	{
@@ -252,11 +309,22 @@ Handle(Connection *inConnection)
 	}
 }
 
-gboolean
-ConnectionReadable(gint inFD, GIOCondition inCondition, gpointer inData)
+// Whether the tool has hung up (or the connection failed): it has reported a failure already
+bool
+PeerHungUp(int inFD)
 {
-	(void)inFD;
-	Connection *connection = static_cast<Connection *>(inData);
+	struct pollfd poller = { inFD, POLLIN, 0 };
+	int ready = poll(&poller, 1, 0);
+	return (ready > 0) && ((poller.revents & (POLLHUP | POLLERR)) != 0);
+}
+
+// Reads what has arrived of the request, and handles it once it is whole. True while more is to
+// come (the connection's read watch stays); false once that watch is gone: the request was handled
+// (its reply sent or on its way) or the connection closed, and the caller must not touch it then.
+bool
+ReadRequest(Connection *inConnection, bool inInWait)
+{
+	Connection *connection = inConnection;
 	while(connection->have < connection->need)
 	{
 		ssize_t n = read(connection->fd, connection->request.data() + connection->have, connection->need - connection->have);
@@ -266,9 +334,9 @@ ConnectionReadable(gint inFD, GIOCondition inCondition, gpointer inData)
 				continue;
 			if((errno == EAGAIN) || (errno == EWOULDBLOCK))
 			{
-				if((inCondition & (G_IO_HUP | G_IO_ERR)) != 0)
+				if(PeerHungUp(connection->fd))
 					break; // ended before its request was complete
-				return G_SOURCE_CONTINUE; // the rest when it arrives
+				return true; // the rest when it arrives
 			}
 			break;
 		}
@@ -282,7 +350,7 @@ ConnectionReadable(gint inFD, GIOCondition inCondition, gpointer inData)
 			if((length == 0) || (length > OMC_CLIPBOARD_PORT_MAX_MESSAGE))
 			{
 				Close(connection); // not one of ours (have == need here, so the check below would not catch it)
-				return G_SOURCE_REMOVE;
+				return false;
 			}
 			connection->need = 4 + (size_t)length;
 			connection->request.resize(connection->need);
@@ -290,31 +358,41 @@ ConnectionReadable(gint inFD, GIOCondition inCondition, gpointer inData)
 	}
 	if(connection->have < connection->need)
 	{
-		Close(connection); // removes this watch
-		return G_SOURCE_REMOVE;
+		Close(connection); // removes the read watch
+		return false;
 	}
-	// A tool that gave up waiting (the applet was busy: WAIT_FOR_TASK_COMPLETION) has hung up and
-	// reported a failure: its request is not carried out late
-	if((inCondition & (G_IO_HUP | G_IO_ERR)) != 0)
+	// A tool that gave up waiting (the applet was busy) has hung up and reported a failure: its
+	// request is not carried out late
+	if(PeerHungUp(connection->fd))
 	{
-		Close(connection); // removes this watch
-		return G_SOURCE_REMOVE;
+		Close(connection); // removes the read watch
+		return false;
 	}
-	// The whole request: no more reading. Handle replaces this watch with the reply's, or closes.
+	// The whole request: no more reading. Handle replies (and closes once sent), or starts a read.
 	g_source_remove(connection->watch);
 	connection->watch = 0;
-	Handle(connection);
-	return G_SOURCE_REMOVE;
+	Handle(connection, inInWait);
+	return false;
 }
 
 gboolean
-ListenerReadable(gint inFD, GIOCondition inCondition, gpointer inData)
+ConnectionReadable(gint inFD, GIOCondition inCondition, gpointer inData)
 {
+	(void)inFD;
 	(void)inCondition;
-	(void)inData;
+	// ReadRequest removes this watch itself when it returns false
+	return ReadRequest(static_cast<Connection *>(inData), false /*in wait*/) ? G_SOURCE_CONTINUE : G_SOURCE_REMOVE;
+}
+
+// Accepts every connection waiting, from this user only
+void
+AcceptAll()
+{
+	if((sServer == nullptr) || (sServer->listenFD < 0))
+		return;
 	for(;;)
 	{
-		int fd = accept4(inFD, nullptr, nullptr, SOCK_NONBLOCK | SOCK_CLOEXEC);
+		int fd = accept4(sServer->listenFD, nullptr, nullptr, SOCK_NONBLOCK | SOCK_CLOEXEC);
 		if(fd < 0)
 		{
 			if(errno == EINTR)
@@ -339,6 +417,15 @@ ListenerReadable(gint inFD, GIOCondition inCondition, gpointer inData)
 		}
 		sServer->connections.push_back(connection);
 	}
+}
+
+gboolean
+ListenerReadable(gint inFD, GIOCondition inCondition, gpointer inData)
+{
+	(void)inFD;
+	(void)inCondition;
+	(void)inData;
+	AcceptAll();
 	return G_SOURCE_CONTINUE; // OMCStopClipboardServer removes this watch
 }
 
@@ -453,4 +540,24 @@ OMCStopClipboardServer()
 	}
 	delete sServer;
 	sServer = nullptr;
+}
+
+void
+OMCServiceClipboardRequests()
+{
+	if(sServer == nullptr)
+		return;
+	AcceptAll();
+	// A copy: a connection that closes leaves the list, and stays alive until this pass is done
+	std::vector<std::shared_ptr<Connection>> connections = sServer->connections;
+	for(std::shared_ptr<Connection> &connection : connections)
+	{
+		if(connection->fd < 0)
+			continue; // closed earlier in this pass
+		if(connection->answered)
+			(void)SendPending(connection.get()); // the rest of a reply the socket did not take at once
+		else if(connection->cancellable == nullptr)
+			(void)ReadRequest(connection.get(), true /*in wait*/);
+		// Otherwise a read started before the wait: it ends, or times out, once the wait is over
+	}
 }

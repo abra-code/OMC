@@ -23,6 +23,7 @@
 #include "OMCPrivateConstants.h"
 #include "OMCActionUIRemoteHost.h"    // the per-command token
 #include "OMCDialog.h"
+#include "OMCClipboard.h"
 #include "OMCMainThreadSignal.h"
 #include <dispatch/dispatch.h>
 #include "OMCDispatchPlatform.h"
@@ -819,6 +820,7 @@ POpenExecutor::WaitForTaskCompletion()
 		OMCMainThreadSignal::WaitPass(0.1);
 		DeliverPendingOutput(io); // usually done by the delivery signal during the pass already
 		OMCDialog::ServicePendingMessages(); // what the script sends its dialog lands during the wait
+		OMCServiceClipboardRequests(); // and its pasteboard tool's clipboard requests are answered (Linux)
 	}
 }
 
