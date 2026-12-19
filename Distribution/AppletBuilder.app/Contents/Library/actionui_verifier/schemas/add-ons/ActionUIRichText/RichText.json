@@ -1,6 +1,6 @@
 {
   "type": "RichText",
-  "description": "Rich-text DISPLAY element (ActionUIRichText add-on) backed by the RichText package. Renders a whole Markdown document (headings, code blocks, quotes, lists, GFM tables, inline styling, links) into one native text view, selectable and copyable as a single unit. macOS/iOS/visionOS/Linux. Driven by the element value or the markdown property.",
+  "description": "Rich-text DISPLAY element (ActionUIRichText add-on) backed by the RichText package. Renders a whole Markdown document (headings, code blocks, quotes, lists, GFM tables, inline styling, links) into one native text view, selectable and copyable as a single unit. macOS/iOS/visionOS/Linux/web. Driven by the element value or the markdown property.",
   "id": { "policy": "optional" },
   "inheritsViewProperties": true,
   "topLevelKeys": [],
@@ -15,6 +15,6 @@
   },
   "observable": {
     "value": { "types": ["string"], "description": "Current Markdown source; write new Markdown to re-render" },
-    "states.search": { "types": ["string"], "description": "Runtime query (setElementState key search): a non-empty String highlights every match and, when showFindBar is on, presents the bar with the term without taking the keyboard focus; an empty string clears. The element seeds the key as a String so any text is accepted (core fixes a state key's type on its first write). Re-delivered on every states change, so a value equal to the last applied one is ignored (the reader can close the bar without it springing back); to re-open with the same term set an empty string and then the term again. The element highlights but does not scroll to the match: that needs a scroller reading RichText's current-match anchor, which ActionUI's ScrollView does not yet" }
+    "states.search": { "types": ["string"], "description": "Runtime query (setElementState key search): a non-empty String highlights every match and, when showFindBar is on, presents the bar with the term without taking the keyboard focus; an empty string clears. The element seeds the key as a String so any text is accepted (core fixes a state key's type on its first write). Re-delivered on every states change, so a value equal to the last applied one is ignored (the reader can close the bar without it springing back); to re-open with the same term set an empty string and then the term again. Each new current match is scrolled into view in the scroller around the element" }
   }
 }
