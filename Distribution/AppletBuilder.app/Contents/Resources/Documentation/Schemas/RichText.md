@@ -59,12 +59,11 @@ JSON schema and usage documentation for `RichText` (ActionUIRichText add-on).
 //                               its value on every states change, so a value equal to the last applied one
 //                               is ignored - the reader can close the bar without it springing back; to
 //                               re-open with the same term, set "" and then the term again.
-//                               The element highlights; it does not scroll. Bringing the current match
-//                               into view needs a scroller that reads RichText's current-match anchor,
-//                               which ActionUI's ScrollView does not yet, and the bar is inset on the
-//                               element itself, so a long document is best given its own ScrollView.
-//                               Cmd-F belongs to the element with "showFindBar" on; two in one window contend
-//                               for it. Cmd-G / Shift-Cmd-G / Escape exist only while the bar is shown.
+//                               Each new current match is scrolled into view in the scroller around the
+//                               element (a ScrollView), as on the web, Android, Linux and Windows.
+//                               The find keys act only while the focus is in the document or its bar, so
+//                               two elements with "showFindBar" in one window do not contend for Cmd-F.
+//                               Cmd-G / Shift-Cmd-G / Escape exist only while the bar is shown.
 //
 // Note: baseline View properties (padding, hidden, background, frame, opacity, cornerRadius, actionID,
 // onAppearActionID, onDisappearActionID, etc.) are inherited from base View. The document is read-only but
