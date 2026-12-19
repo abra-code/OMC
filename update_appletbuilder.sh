@@ -92,6 +92,8 @@ ACTIONUI_VIEWER_PKG="$ACTIONUI_ROOT/Apps/ActionUIViewer"
 OMC_DOCS="$OMC_ROOT/Documentation"
 OMC_WORKSPACE="$OMC_ROOT/CommandWorkshop.xcworkspace"
 COMMANDAPPLET_BUILD="$OMC_ROOT/.build/CommandApplet"
+# Holds the programs copied below, without their debugging entries, and their dSYMs
+COMMANDAPPLET_ARCHIVE="$COMMANDAPPLET_BUILD/OMC-Distribution.xcarchive"
 # AppletBuilder signs itself with its own copy (signing changes no script file in the bundle)
 CODESIGN_SCRIPT="$APPLET_BUILDER/Contents/Resources/Scripts/codesign_applet.sh"
 
@@ -104,6 +106,20 @@ NC='\033[0m' # No Color
 # Helper: compare two files, returns 0 if identical
 files_match() {
     [ -f "$2" ] && /usr/bin/diff -q "$1" "$2" > /dev/null 2>&1
+}
+
+# Helper: strip the debugging entries of a program SwiftPM built, as archiving does for the programs
+# Xcode builds; the function names stay. Its dSYMs stay beside the build of each architecture; keep
+# those of a release. strip warns that it invalidates the signature; the app is signed at the end anyway.
+strip_program() {
+    local strip_output
+    strip_output="$(/usr/bin/xcrun strip -S "$1" 2>&1)"
+    local strip_rc=$?
+    if [ "$strip_rc" -ne 0 ]; then
+        echo -e "  ${RED}Failed to strip $1 (status $strip_rc):${NC}"
+        printf '%s\n' "$strip_output"
+    fi
+    return "$strip_rc"
 }
 
 # Helper: print the directory holding a SwiftPM resource bundle's files. The swiftbuild backend
@@ -375,42 +391,51 @@ if [ ! -d "$OMC_WORKSPACE" ]; then
     exit 1
 fi
 
-echo "  Running xcodebuild..."
+# Archived, not only built: archiving is what strips the debugging entries from the programs (they
+# name every object file by its path on this Mac; the function names stay, see STRIP_STYLE in
+# Common/OmcProjectRelease.xcconfig) and puts the dSYMs in the archive; keep those of a release, the
+# next run replaces them. A plain build with DEPLOYMENT_POSTPROCESSING=YES strips too, but it also runs the copy
+# phases meant for installing, into /usr/share/man of this Mac.
+echo "  Running xcodebuild archive..."
+# The previous archive goes first, so a failed run cannot leave its programs to be copied below
+/bin/rm -rf "$COMMANDAPPLET_ARCHIVE"
+if [ -e "$COMMANDAPPLET_ARCHIVE" ]; then
+    echo -e "  ${RED}Failed to remove the previous archive: $COMMANDAPPLET_ARCHIVE${NC}"
+    exit 1
+fi
 build_log_file=$(/usr/bin/mktemp)
 /usr/bin/xcodebuild \
     -workspace "$OMC_WORKSPACE" \
     -scheme "OMC Distribution" \
     -configuration Release \
+    -destination "generic/platform=macOS" \
     -derivedDataPath "$COMMANDAPPLET_BUILD" \
+    -archivePath "$COMMANDAPPLET_ARCHIVE" \
     ARCHS="arm64 x86_64" \
     ONLY_ACTIVE_ARCH=NO \
-    build > "$build_log_file" 2>&1
+    archive > "$build_log_file" 2>&1
 xcode_rc=$?
 
 if [ "$xcode_rc" -ne 0 ]; then
-    echo -e "  ${RED}CommandApplet build failed:${NC}"
+    echo -e "  ${RED}Archiving CommandApplet failed:${NC}"
     /bin/cat "$build_log_file"
     /bin/rm -f "$build_log_file"
     exit 1
 fi
 /bin/rm -f "$build_log_file"
 
-COMMANDAPPLET_APP="$COMMANDAPPLET_BUILD/Build/Products/Release/CommandApplet.app"
+COMMANDAPPLET_APP="$COMMANDAPPLET_ARCHIVE/Products/Applications/CommandApplet.app"
 if [ ! -d "$COMMANDAPPLET_APP" ]; then
-    echo -e "  ${RED}Build succeeded but CommandApplet.app not found at: $COMMANDAPPLET_APP${NC}"
+    echo -e "  ${RED}Archive succeeded but CommandApplet.app not found at: $COMMANDAPPLET_APP${NC}"
     exit 1
 fi
 
-# Copy Command.framework (built standalone alongside the app)
-src_fw="$COMMANDAPPLET_BUILD/Build/Products/Release/Command.framework"
-# Fall back to the copy embedded inside the app if the standalone isn't present
-if [ ! -d "$src_fw" ]; then
-    src_fw="$COMMANDAPPLET_APP/Contents/Frameworks/Command.framework"
-fi
+# Copy Command.framework, the archive's own copy: the one embedded in the app has no Headers
+src_fw="$COMMANDAPPLET_ARCHIVE/Products/@rpath/Command.framework"
 dst_fw="$APPLET_BUILDER/Contents/Frameworks/Command.framework"
 
 if [ ! -d "$src_fw" ]; then
-    echo -e "  ${RED}Command.framework not found in build output: $src_fw${NC}"
+    echo -e "  ${RED}Command.framework not found in the archive: $src_fw${NC}"
     exit 1
 fi
 
@@ -683,6 +708,13 @@ else
             continue
         fi
 
+        strip_program "$universal"
+        rc=$?
+        if [ "$rc" -ne 0 ]; then
+            build_failed=1
+            continue
+        fi
+
         dst="$DEST_HELPERS/$product"
         if files_match "$universal" "$dst"; then
             echo -e "  ${GREEN}$product up to date${NC}"
@@ -747,6 +779,15 @@ else
         rc=$?
         if [ "$rc" -ne 0 ]; then
             echo -e "  ${RED}Failed to create the universal $verify_product${NC}"
+            build_failed=1
+            verify_ok=0
+        fi
+    fi
+
+    if [ "$verify_ok" -eq 1 ]; then
+        strip_program "$verify_universal"
+        rc=$?
+        if [ "$rc" -ne 0 ]; then
             build_failed=1
             verify_ok=0
         fi

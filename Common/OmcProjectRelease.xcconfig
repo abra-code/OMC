@@ -6,6 +6,11 @@
 DEAD_CODE_STRIPPING = YES
 DEBUG_INFORMATION_FORMAT = dwarf-with-dsym
 
+// Archiving strips the debugging entries only and leaves the function names, as on Linux
+// (Linux/split-debug-info.sh), so a crash report is readable without the dSYM. The dSYM adds files and lines.
+STRIP_STYLE = debugging
+STRIP_SWIFT_SYMBOLS = NO
+
 GCC_PREPROCESSOR_DEFINITIONS = $(OMC_VERSION_DEFINITIONS) _DEBUG_=0 _TRACE_=0 NDEBUG=1
 ENABLE_NS_ASSERTIONS = NO
 
