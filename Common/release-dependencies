@@ -16,7 +16,7 @@
 #                      this version's wheel from PyPI, checked against the SHA-256
 #                      (Linux/Packaging/make-appletbuilder.sh)
 
-actionui=0.13.2
+actionui=0.14.0
 python_embedding=v0.13.0
 python=3.15.3
 openssl=4.1.1
