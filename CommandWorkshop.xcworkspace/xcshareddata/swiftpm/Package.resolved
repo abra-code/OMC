@@ -15,8 +15,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/abra-code/ChatView",
       "state" : {
-        "revision" : "f3973c55ae65b03f6c345a9d81e5b892598c02da",
-        "version" : "0.6.8"
+        "revision" : "605429a28133ad100b72619541a8efae4beaca14",
+        "version" : "0.6.9"
       }
     },
     {
@@ -33,8 +33,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/abra-code/RichText",
       "state" : {
-        "revision" : "6a226579335426da87a0e7c3cfd0ca319f9dec75",
-        "version" : "0.6.1"
+        "revision" : "f73c815aa1c04b83684a38ac70b4b16185f6bc7a",
+        "version" : "0.6.2"
       }
     }
   ],
