@@ -10,7 +10,7 @@
         "INIT_SUBCOMMAND_ID": "fixture.init",
         "END_CANCEL_SUBCOMMAND_ID": "fixture.closed"
       },
-      "REQUIRED_OMC_VERSION": "5.1",
+      "REQUIRED_OMC_VERSION": "6.0",
       "REQUIRED_MAC_OS_MIN_VERSION": "14.6"
     },
     { "NAME": "ITestFixture", "COMMAND_ID": "fixture.init", "EXECUTION_MODE": "exe_script_file" },

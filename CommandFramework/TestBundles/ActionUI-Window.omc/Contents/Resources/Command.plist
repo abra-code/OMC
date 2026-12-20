@@ -28,7 +28,7 @@
 			<key>REQUIRED_MAC_OS_MIN_VERSION</key>
 			<string>14.6</string>
 			<key>REQUIRED_OMC_VERSION</key>
-			<string>5.0</string>
+			<string>6.0</string>
 		</dict>
 		<dict>
 			<key>ACTIONUI_WINDOW</key>
@@ -52,7 +52,7 @@
 			<key>REQUIRED_MAC_OS_MIN_VERSION</key>
 			<string>14.6</string>
 			<key>REQUIRED_OMC_VERSION</key>
-			<string>5.0</string>
+			<string>6.0</string>
 		</dict>
 		<dict>
 			<key>ACTIONUI_WINDOW</key>
@@ -78,7 +78,7 @@
 			<key>REQUIRED_MAC_OS_MIN_VERSION</key>
 			<string>14.6</string>
 			<key>REQUIRED_OMC_VERSION</key>
-			<string>5.0</string>
+			<string>6.0</string>
 		</dict>
 		<dict>
 			<key>ACTIVATION_MODE</key>
@@ -186,7 +186,7 @@ fi
 			<key>REQUIRED_MAC_OS_MIN_VERSION</key>
 			<string>14.6</string>
 			<key>REQUIRED_OMC_VERSION</key>
-			<string>5.0</string>
+			<string>6.0</string>
 		</dict>
 		<dict>
 			<key>COMMAND</key>
@@ -236,7 +236,7 @@ fi
 			<key>REQUIRED_MAC_OS_MIN_VERSION</key>
 			<string>14.6</string>
 			<key>REQUIRED_OMC_VERSION</key>
-			<string>5.0</string>
+			<string>6.0</string>
 		</dict>
 		<dict>
 			<key>ACTIVATION_MODE</key>
@@ -284,7 +284,7 @@ fi
 			<key>REQUIRED_MAC_OS_MIN_VERSION</key>
 			<string>14.6</string>
 			<key>REQUIRED_OMC_VERSION</key>
-			<string>5.0</string>
+			<string>6.0</string>
 		</dict>
 	</array>
 	<key>VERSION</key>

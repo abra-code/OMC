@@ -33,7 +33,7 @@
 			<key>REQUIRED_MAC_OS_MIN_VERSION</key>
 			<string>14.6</string>
 			<key>REQUIRED_OMC_VERSION</key>
-			<string>5.0</string>
+			<string>6.0</string>
 			<key>VERSION</key>
 			<integer>1</integer>
 		</dict>
