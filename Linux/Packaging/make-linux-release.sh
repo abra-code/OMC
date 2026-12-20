@@ -21,11 +21,11 @@
 #                                                 the tests a later Swift runtime is checked against
 #                                                 (check-swift-runtime-tests.sh)
 #   command-engine-debug-symbols-<version>-<arch>.tar.gz
-#                                                 the release programs' debug information, which
-#                                                 build-linux.sh moves out of them
-#                                                 (Linux/split-debug-info.sh), for reading crash
-#                                                 reports: <program>.debug files, the .build-id
-#                                                 links debuggers search, build-ids, and
+#                                                 the debug information of the release programs and
+#                                                 file manager plug-ins, which build-linux.sh moves
+#                                                 out of them (Linux/split-debug-info.sh), for
+#                                                 reading crash reports: <program>.debug files, the
+#                                                 .build-id links debuggers search, build-ids, and
 #                                                 swift-runtime-info
 #   <each file>.sha256, SHA256SUMS
 #
@@ -338,6 +338,11 @@ file_managers=""
 for file_manager in nautilus thunar dolphin; do
     plugin="$(plugin_path "$file_manager")"
     if [ -f "$plugin" ]; then
+        # Without its debug file, crash reports of this plug-in could not be read
+        plugin_debug_file="$release_products/debug-symbols/$(/usr/bin/basename "$plugin").debug"
+        if [ ! -f "$plugin_debug_file" ]; then
+            fail "no $plugin_debug_file: build-linux.sh release splits the debug information of the $file_manager plug-in"
+        fi
         file_managers="$file_managers $file_manager"
     elif [ "$trial" -eq 1 ]; then
         printf 'TRIAL: no %s plug-in was built (no development files here); its package is left out.\n' "$file_manager" >&2
@@ -439,8 +444,8 @@ for products in "$release_products" "$debug_products"; do
 done
 
 step "Making the debug symbols archive (private)"
-# What build-linux.sh split from the release programs (Linux/split-debug-info.sh), with the build's
-# swift-runtime-info: the Swift release the programs were built with
+# What build-linux.sh split from the release programs and plug-ins (Linux/split-debug-info.sh), with
+# the build's swift-runtime-info: the Swift release the programs were built with
 if [ ! -f "$release_products/debug-symbols/build-ids" ]; then
     fail "no debug-symbols/build-ids in $release_products: build-linux.sh release splits the debug information"
 fi

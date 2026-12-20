@@ -14,6 +14,9 @@
 #   KIO 6 (libKF6KIOWidgets.so.6) is installed and CMake, extra-cmake-modules and KIO's and Qt's
 #   development files are (cmake extra-cmake-modules libkf6kio-dev qt6-base-dev).
 #
+# The plug-ins are built with debug information. build-linux.sh moves it into separate files in a
+# release build (Linux/split-debug-info.sh); run by itself, this script leaves it in them.
+#
 # Usage: build.sh <output folder> [--nautilus-headers <folder>]
 #        (the core test in <output folder>/core, each plug-in in <output folder>/<file manager>)
 # Needs a C compiler and GLib/GIO development files (pkg-config glib-2.0 gio-2.0).

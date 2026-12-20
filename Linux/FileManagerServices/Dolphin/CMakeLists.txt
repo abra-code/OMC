@@ -38,6 +38,11 @@ target_include_directories(command-services-dolphin PRIVATE ${CORE_FOLDER})
 target_link_libraries(command-services-dolphin PRIVATE KF6::KIOWidgets KF6::CoreAddons Qt6::Widgets PkgConfig::GLIB)
 set_target_properties(command-services-dolphin PROPERTIES PREFIX "" C_VISIBILITY_PRESET hidden CXX_VISIBILITY_PRESET hidden)
 
+# With debug information, and a build ID to find it by, whatever the build type: a release build moves
+# it into a file of its own (Linux/split-debug-info.sh)
+target_compile_options(command-services-dolphin PRIVATE -g)
+target_link_options(command-services-dolphin PRIVATE LINKER:--build-id=sha1)
+
 # The plug-in loaded as Dolphin loads it (KPluginFactory) and asked for its actions with real
 # KFileItems; QT_QPA_PLATFORM=offscreen runs it with no display
 add_executable(command-services-dolphin-test command-services-dolphin-test.cpp)

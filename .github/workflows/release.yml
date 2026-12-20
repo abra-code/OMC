@@ -8,10 +8,10 @@
 #     the file manager plug-in packages (command-engine-files-<file manager>, .deb and .rpm). The
 #     files kept privately, never attached to the release, go to a separate artifact,
 #     private-<version>-linux-<arch>: the tests archives a later Swift runtime is checked against
-#     (command-engine-tests-<version>-<release|debug>-<arch>) and the release programs' debug
-#     information (command-engine-debug-symbols-<version>-<arch>). Artifacts expire: download them
-#     after each release and keep them. ActionUI and Python-Embedding are checked out beside OMC at
-#     the tags Common/release-dependencies names.
+#     (command-engine-tests-<version>-<release|debug>-<arch>) and the debug information of the
+#     release programs and file manager plug-ins (command-engine-debug-symbols-<version>-<arch>).
+#     Artifacts expire: download them after each release and keep them. ActionUI and Python-Embedding
+#     are checked out beside OMC at the tags Common/release-dependencies names.
 #   Each architecture's files are then installed on fresh Debian 13, Ubuntu 26.04 and Fedora 45
 #     containers (Linux/Packaging/check-release-install.sh): AppletBuilder's install.sh installs the
 #     packages from the built files, and every program in the installed AppletBuilder.app must find

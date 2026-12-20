@@ -18,8 +18,10 @@
 #
 # Usage: make-file-manager-deb.sh <nautilus|thunar|dolphin> <built plug-in> <output folder>
 #   The package is written to <output folder>/command-engine-files-<name>_<engine version>-1_<arch>.deb.
-# Needs dpkg-dev (dpkg-shlibdeps, dpkg-architecture) and dpkg-deb. Exit status: 0 made, 1 failed,
-# 2 bad arguments.
+# The plug-in must have no debug information left: build-linux.sh moves it into a separate file in a
+# release build (Linux/split-debug-info.sh).
+# Needs dpkg-dev (dpkg-shlibdeps, dpkg-architecture), dpkg-deb and binutils (readelf). Exit status:
+# 0 made, 1 failed, 2 bad arguments.
 
 # dpkg-deb refuses a package folder that is not 0755, whatever umask the caller has
 umask 022
@@ -84,12 +86,24 @@ if [ -z "$engine_version" ]; then
     printf 'Cannot read OMC_BUNDLE_VERSION from %s\n' "$omc_root/Common/OmcVersion.xcconfig" >&2
     exit 1
 fi
-for tool in /usr/bin/dpkg-shlibdeps /usr/bin/dpkg-architecture /usr/bin/dpkg-deb /usr/bin/dpkg; do
+for tool in /usr/bin/dpkg-shlibdeps /usr/bin/dpkg-architecture /usr/bin/dpkg-deb /usr/bin/dpkg /usr/bin/readelf; do
     if [ ! -x "$tool" ]; then
-        printf 'No %s (the dpkg-dev package)\n' "$tool" >&2
+        printf 'No %s (the dpkg-dev package, or binutils for readelf)\n' "$tool" >&2
         exit 1
     fi
 done
+sections="$(/usr/bin/readelf -S -W -- "$plugin" 2>/dev/null)"
+status=$?
+if [ "$status" -ne 0 ]; then
+    printf 'readelf cannot read the sections of %s\n' "$plugin" >&2
+    exit 1
+fi
+case "$sections" in
+    *" .debug_"*)
+        printf '%s still carries its debug information: package the one a release build makes (build-linux.sh), which keeps it in a separate file\n' "$plugin" >&2
+        exit 1
+        ;;
+esac
 # Both from dpkg-architecture, so they agree (it follows DEB_HOST_ARCH when that is set)
 architecture="$(/usr/bin/dpkg-architecture -qDEB_HOST_ARCH 2>/dev/null)"
 multiarch="$(/usr/bin/dpkg-architecture -qDEB_HOST_MULTIARCH 2>/dev/null)"

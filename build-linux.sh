@@ -14,10 +14,11 @@
 #   SWIFT=/path/to/swift overrides the toolchain (default /usr/bin/swift)
 # Before the build it makes ActionUI's Material Symbols icons (its Scripts/prepare-linux-symbols.sh).
 # After a build of all products it builds ActionUI's ActionUIViewer and actionui-verify for Linux
-# into the products folder (the helpers AppletBuilder carries); in a release build moves every
-# program's debug information into debug-symbols there (Linux/split-debug-info.sh); then makes the
-# master applet, CommandApplet.app, there (Linux/make-applet-bundle.sh). None of that after a build of
-# one product, which may lack the support tools the bundle carries.
+# into the products folder (the helpers AppletBuilder carries) and the file manager plug-ins
+# (Linux/FileManagerServices/build.sh); in a release build moves the debug information of every program
+# and plug-in into debug-symbols there (Linux/split-debug-info.sh); then makes the master applet,
+# CommandApplet.app, there (Linux/make-applet-bundle.sh). None of that after a build of one product,
+# which may lack the support tools the bundle carries.
 # Needs binutils (objcopy, readelf) for a release build.
 # Exit status: 0 built, 1 setup failure or a helper that did not build, 2 bad arguments; a failed
 # swift build of OMC exits with its status.
@@ -354,9 +355,26 @@ for helper in ActionUIViewer:ActionUIViewer ActionUIVerifier:actionui-verify; do
     fi
 done
 
-# A release build's programs ship without their debug information: it goes into files of its own
-# (debug-symbols beside the products, kept privately, like a macOS dSYM), before anything copies the
-# programs (Linux/split-debug-info.sh). A debug build keeps it in the programs.
+# The file manager plug-ins for applet services (Linux/FileManagerServices: the Services submenu and
+# Launch for an applet bundle): their shared core, tested, then each plug-in this machine has the
+# file manager and its development files for (skipped, and said so, otherwise: a build machine need
+# not have any). NAUTILUS_HEADERS=<folder holding libnautilus-extension/> gives GNOME Files'
+# headers where the libnautilus-extension-dev package is not installed. Built before the next step,
+# which takes their debug information too.
+services_args=("$PRODUCTS_PATH/file-manager-services")
+if [ -n "$NAUTILUS_HEADERS" ]; then
+    services_args+=(--nautilus-headers "$NAUTILUS_HEADERS")
+fi
+/bin/bash "$SCRIPT_DIR/Linux/FileManagerServices/build.sh" "${services_args[@]}"
+status=$?
+if [ "$status" -ne 0 ]; then
+    echo "Error: the file manager plug-ins did not build or their tests failed (Linux/FileManagerServices/build.sh status $status)." >&2
+    exit 1
+fi
+
+# A release build's programs and file manager plug-ins ship without their debug information: it goes
+# into files of its own (debug-symbols beside the products, kept privately, like a macOS dSYM), before
+# anything copies them (Linux/split-debug-info.sh). A debug build keeps it in them.
 if [ "$CONFIG" = "release" ]; then
     /bin/bash "$SCRIPT_DIR/Linux/split-debug-info.sh" "$PRODUCTS_PATH"
     status=$?
@@ -374,19 +392,4 @@ if [ "$status" -ne 0 ]; then
 fi
 echo "The master applet: $PRODUCTS_PATH/CommandApplet.app"
 
-# The file manager plug-ins for applet services (Linux/FileManagerServices: the Services submenu and
-# Launch for an applet bundle): their shared core, tested, then each plug-in this machine has the
-# file manager and its development files for (skipped, and said so, otherwise: a build machine need
-# not have any). NAUTILUS_HEADERS=<folder holding libnautilus-extension/> gives GNOME Files'
-# headers where the libnautilus-extension-dev package is not installed.
-services_args=("$PRODUCTS_PATH/file-manager-services")
-if [ -n "$NAUTILUS_HEADERS" ]; then
-    services_args+=(--nautilus-headers "$NAUTILUS_HEADERS")
-fi
-/bin/bash "$SCRIPT_DIR/Linux/FileManagerServices/build.sh" "${services_args[@]}"
-status=$?
-if [ "$status" -ne 0 ]; then
-    echo "Error: the file manager plug-ins did not build or their tests failed (Linux/FileManagerServices/build.sh status $status)." >&2
-    exit 1
-fi
 exit 0

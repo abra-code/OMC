@@ -67,8 +67,10 @@ fi
 
 cc=/usr/bin/cc
 warnings="-Wall -Wextra -Werror -Wno-unused-parameter"
+# With debug information, and a build ID to find it by: a release build moves it into a file of its own
+# (Linux/split-debug-info.sh)
 # shellcheck disable=SC2086
-"$cc" -std=gnu11 $warnings -O2 -fPIC -fvisibility=hidden -shared -o "$out/libcommand-services-nautilus.so" \
+"$cc" -std=gnu11 $warnings -O2 -g -fPIC -fvisibility=hidden -shared -Wl,--build-id=sha1 -o "$out/libcommand-services-nautilus.so" \
     -I"$core" "$here/command-services-nautilus.c" "$core/command-services-core.c" $nautilus_flags $glib_flags
 status=$?
 if [ "$status" -ne 0 ]; then

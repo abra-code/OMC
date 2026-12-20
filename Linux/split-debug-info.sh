@@ -6,7 +6,8 @@
 # --no-debug-info).
 #
 # For each program in the products folder (an ELF executable or shared library; not the object files
-# beside them), when it has debug information:
+# beside them), and each file manager plug-in in its file-manager-services/<file manager> folder
+# (Linux/FileManagerServices/build.sh), when it has debug information:
 #   - its debug information goes to <products>/debug-symbols/<program>.debug (objcopy
 #     --only-keep-debug), with a link in debug-symbols/.build-id/<xx>/<rest of build ID>.debug, the
 #     layout gdb, lldb and other debuggers search by build ID;
@@ -52,10 +53,10 @@ if [ "$status" -ne 0 ]; then
     printf 'Cannot write %s\n' "$ids_work" >&2
     exit 1
 fi
-# The programs, each checked for a build ID before any is changed
+# The programs, by their paths in the products folder, each checked for a build ID before any is changed
 programs=""
-for file in "$products"/*; do
-    name="${file##*/}"
+for file in "$products"/* "$products"/file-manager-services/*/*.so; do
+    name="${file#"$products"/}"
     case "$name" in
         *.o) continue ;;
     esac
@@ -88,8 +89,9 @@ fi
 
 split=0
 kept=0
-for name in $programs; do
-    file="$products/$name"
+for program in $programs; do
+    file="$products/$program"
+    name="${program##*/}"
     id="$(build_id "$file")"
     debug_file="$debug_folder/$name.debug"
     sections="$(/usr/bin/readelf -S -W -- "$file" 2>/dev/null)"

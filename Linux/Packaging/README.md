@@ -80,13 +80,14 @@ with `LD_LIBRARY_PATH` naming the toolchain's runtime folder (`runtime_folder` i
 
 ## Debug information, tests archives: kept privately for each release
 
-Release programs ship without their debug information. `build-linux.sh` moves it into
-`debug-symbols/<program>.debug` beside the products after a release build (`../split-debug-info.sh`),
-much as a macOS build keeps a dSYM. Each program keeps its symbol table, so a crash backtrace still
-names functions, and a `.gnu_debuglink` to its debug file. Debuggers find the file by the program's
-build ID: in lldb, `settings set target.debug-file-search-paths <debug-symbols folder>`.
+Release programs, and the file manager plug-ins, ship without their debug information.
+`build-linux.sh` moves it into `debug-symbols/<program>.debug` beside the products after a release
+build (`../split-debug-info.sh`), much as a macOS build keeps a dSYM. Each program keeps its symbol
+table, so a crash backtrace still names functions, and a `.gnu_debuglink` to its debug file.
+Debuggers find the file by the program's build ID: in lldb,
+`settings set target.debug-file-search-paths <debug-symbols folder>`.
 `elf-runpath.py check --no-debug-info` refuses a release program that still carries debug
-information.
+information, and `make-file-manager-deb.sh` such a plug-in.
 
 `make-linux-release.sh --private <folder>` writes the files that are kept for each release but not
 published:
