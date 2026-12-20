@@ -6,7 +6,7 @@ PYTHON_EMBEDDING_URL="https://github.com/abra-code/Python-Embedding.git"
 BUILD_PYTHON_SCRIPT="${PYTHON_EMBEDDING_DIR}/build-embedded-python.sh"
 
 # No checkout next to OMC: fetch one there, where update_appletbuilder.sh and
-# make-release.sh look for it too. A directory that exists without the script
+# Linux/Packaging/make-linux-release.sh look for it too. A directory that exists without the script
 # is left alone - it is not ours to replace.
 if [ ! -e "${PYTHON_EMBEDDING_DIR}" ]; then
     echo "Python-Embedding not found at: ${PYTHON_EMBEDDING_DIR}"

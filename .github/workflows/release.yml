@@ -17,7 +17,8 @@
 #     packages from the built files, and every program in the installed AppletBuilder.app must find
 #     every library it needs.
 #   macOS is not built here: the signed and notarized AppletBuilder.app and the contextual menu plug-in
-#     installer are made on a Mac with a Developer ID, and uploaded to the same release by hand.
+#     installer are made on a Mac with a Developer ID (Distribution/make-mac-release.sh), and uploaded to
+#     the same release by hand.
 # Every file comes with a .sha256 file. Each part is kept as an artifact of the run,
 # release-<version>-linux-<arch>, and everything with a SHA256SUMS file as release-<version>-all.
 # The ref is a tag such as v6.0.0, which must be "v" and Common/OmcVersion.xcconfig's version
