@@ -15,9 +15,11 @@
 #                   (Contents/Helpers), programs and libraries in Contents/Resources and
 #                   Contents/Library (an embedded Python);
 #                 - whether it is on the desktop's app list (its desktop entry), for this copy;
-#                 - for an applet with file services: their list, and whether this desktop's file
-#                   manager has the plug-in that shows them (GNOME Files, Dolphin, Thunar), or that
-#                   this desktop has none;
+#                 - for an applet with file services: whether they are listed;
+#                 - whether this desktop's file manager has the Command Engine plug-in (GNOME Files,
+#                   Dolphin, Thunar), which gives the applet's folder a "Launch <Name>" item and shows
+#                   its file services, or that this desktop has none (missing, it counts as missing
+#                   only for an applet with file services);
 #                 - whether the applet's folder shows its icon in GNOME Files and Dolphin.
 #   --install-packages [--yes]
 #                 installs the distribution packages of the libraries the applet lists that are
@@ -223,11 +225,11 @@ has_file_services() {
     return 1
 }
 
-# This desktop's file manager plug-in for applet services: prints the file manager's name and the
-# plug-in's package, and sets plugin_manager (the file manager's name, or the desktop's when it has
-# none) and plugin_package (empty when none); returns 0 when the plug-in is installed, 1 when not,
-# 2 when this desktop has no file manager Command Engine has a plug-in for. The variables are set
-# only when it is not run in a $( ).
+# This desktop's file manager plug-in (the applet folder's Launch item, and applet services): prints
+# the file manager's name and the plug-in's package, and sets plugin_manager (the file manager's
+# name, or the desktop's when it has none) and plugin_package (empty when none); returns 0 when the
+# plug-in is installed, 1 when not, 2 when this desktop has no file manager Command Engine has a
+# plug-in for. The variables are set only when it is not run in a $( ).
 plugin_manager=""
 plugin_package=""
 file_manager_plugin() {
@@ -597,26 +599,33 @@ check() {
     # File services: only for an applet that has any
     has_file_services
     local services_status=$?
-    if [ "$services_status" -ne 0 ]; then
-        return
+    if [ "$services_status" -eq 0 ]; then
+        local services_list="$data_home/command/services/$identifier.services"
+        if [ -f "$services_list" ]; then
+            printf 'File services: listed\n'
+        else
+            printf 'File services: not listed (install-applet.sh --register lists them)\n'
+            missing_count=$((missing_count + 1))
+        fi
     fi
-    local services_list="$data_home/command/services/$identifier.services"
-    if [ -f "$services_list" ]; then
-        printf 'File services: listed\n'
-    else
-        printf 'File services: not listed (install-applet.sh --register lists them)\n'
-        missing_count=$((missing_count + 1))
-    fi
+
+    # The file manager plug-in, for every applet: it gives the applet's folder its "Launch <Name>"
+    # item, and shows the file services of one that has any. Missing, it counts as missing only for
+    # an applet with file services, which has no Services menu without it.
     local plugin_text
     plugin_text="$(file_manager_plugin)"
     local plugin_status=$?
     case "$plugin_status" in
         0) printf 'File manager plug-in: %s, installed\n' "$plugin_text" ;;
         1)
-            printf 'File manager plug-in: %s, NOT installed: the file manager shows no Services until it is\n' "$plugin_text"
-            missing_count=$((missing_count + 1))
+            if [ "$services_status" -eq 0 ]; then
+                printf 'File manager plug-in: %s, NOT installed: the file manager has no Launch item and no Services until it is\n' "$plugin_text"
+                missing_count=$((missing_count + 1))
+            else
+                printf 'File manager plug-in: %s, not installed (optional): the file manager has no Launch item until it is\n' "$plugin_text"
+            fi
             ;;
-        *) printf 'File manager plug-in: none for %s: its file manager shows no applet services\n' "$plugin_text" ;;
+        *) printf 'File manager plug-in: none for %s: its file manager has no Launch item or Services for applets\n' "$plugin_text" ;;
     esac
 }
 
@@ -779,17 +788,19 @@ case "$mode" in
             exit 1
         fi
         update_folder_icon
-        # The plug-in matters only to an applet with file services
+        # The plug-in gives every applet's folder its "Launch <Name>" item, and shows the file
+        # services of one that has any
+        plugin_purpose="the Launch $name item"
         has_file_services
         services_status=$?
-        if [ "$services_status" -ne 0 ]; then
-            exit 0
+        if [ "$services_status" -eq 0 ]; then
+            plugin_purpose="the Launch $name item and $name's Services"
         fi
         file_manager_plugin > /dev/null
         plugin_status=$?
         case "$plugin_status" in
-            1) printf 'Note: %s shows %s'"'"'s Services once its plug-in, the package %s, is installed\n' "$plugin_manager" "$name" "$plugin_package" ;;
-            2) printf 'Note: %s has no file manager Command Engine has a plug-in for: no Services menu\n' "$plugin_manager" ;;
+            1) printf 'Note: %s shows %s once its plug-in, the package %s, is installed\n' "$plugin_manager" "$plugin_purpose" "$plugin_package" ;;
+            2) printf 'Note: %s has no file manager Command Engine has a plug-in for: no Launch item or Services menu\n' "$plugin_manager" ;;
         esac
         exit 0
         ;;

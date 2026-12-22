@@ -26,9 +26,9 @@
 #                               <applet>.app <output folder>
 #   --packages          a folder holding the packages of the applet's engine release (command-engine
 #                       and command-engine-swift-<runtime version>, .deb and/or .rpm, as OMC's
-#                       release publishes them; for an applet with file services also the file
-#                       managers' plug-ins, command-engine-files-*, where the folder has them); their
-#                       checksums go into the archive
+#                       release publishes them; also the file managers' plug-ins,
+#                       command-engine-files-*, where the folder has them); their checksums go into
+#                       the archive
 #   --download-checksums  takes the checksums from the release instead: <file>.sha256 beside each
 #                       package at the release address, as OMC's release publishes them; every
 #                       package install.sh may use must have one. Pins the packages as they are
@@ -297,14 +297,13 @@ esac
 
 # The package files install.sh will look for (the names OMC's packaging scripts give them)
 package_files="command-engine_${engine_version}-1_${deb_architecture}.deb command-engine-swift-${runtime_version}_${swift_version}-1_${deb_architecture}.deb command-engine-${engine_version}-1.${architecture}.rpm command-engine-swift-${runtime_version}-${swift_version}-1.${architecture}.rpm"
-# For an applet with file services, also the file managers' plug-in packages, which are optional:
+# Also the file managers' plug-in packages, for every applet (the plug-in gives an applet's folder
+# its "Launch <Name>" item, and shows the Services of one with file services). They are optional:
 # an archive goes without one its release has not got, and install.sh then does not offer it
 plugin_files=""
-if [ "$file_services" = "yes" ]; then
-    for plugin in nautilus dolphin thunar; do
-        plugin_files="$plugin_files command-engine-files-${plugin}_${engine_version}-1_${deb_architecture}.deb command-engine-files-${plugin}-${engine_version}-1.${architecture}.rpm"
-    done
-fi
+for plugin in nautilus dolphin thunar; do
+    plugin_files="$plugin_files command-engine-files-${plugin}_${engine_version}-1_${deb_architecture}.deb command-engine-files-${plugin}-${engine_version}-1.${architecture}.rpm"
+done
 found_packages=""
 if [ -n "$packages_folder" ]; then
     if [ ! -d "$packages_folder" ]; then
@@ -477,9 +476,9 @@ fi
     printf 'It shows what it will install, asks once, and then installs, as needed: the packages\n'
     printf 'command-engine %s (the system libraries Command Engine applets need) and\n' "$engine_version"
     printf 'command-engine-swift-%s (the Swift runtime), the libraries the applet uses, and the\n' "$runtime_version"
-    printf 'file manager plug-in that shows its Services (with apt on Debian and Ubuntu, dnf on\n'
-    printf 'Fedora; sudo asks for your password). It copies %s.app into ~/Applications and adds\n' "$applet_name"
-    printf 'it to the app list. ./install.sh --help lists its options.\n'
+    printf 'file manager plug-in that adds a Launch item to its folder'"'"'s menu (with apt on Debian\n'
+    printf 'and Ubuntu, dnf on Fedora; sudo asks for your password). It copies %s.app into\n' "$applet_name"
+    printf '~/Applications and adds it to the app list. ./install.sh --help lists its options.\n'
 } > "$folder/README.txt"
 status=$?
 if [ "$status" -ne 0 ]; then

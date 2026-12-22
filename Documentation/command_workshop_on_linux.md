@@ -21,7 +21,7 @@ The release has, for each architecture:
 
 Unpack the AppletBuilder archive and run `./install.sh`. It shows on one screen what it will install, each package marked required or optional, and asks once. Then it installs `command-engine` and the Swift runtime package with apt or dnf when they are missing or older, with the libraries the applet uses, in one step (`sudo` asks for an administrator password once), copies AppletBuilder.app to `~/Applications`, and adds it to the desktop's app list. Options: `--to <folder>`, `--no-register`, `--no-plugin`, `--yes` (install without asking), `--packages <folder>`.
 
-An applet's `install.sh` installs the file manager plug-in itself when the applet has Services (below). To install one by hand: `sudo apt install ./command-engine-files-nautilus_<version>-1_<arch>.deb` on Debian and Ubuntu, or `sudo dnf install ./command-engine-files-nautilus-<version>-1.<arch>.rpm` on Fedora (or `-thunar`, `-dolphin`); then restart the file manager (`nautilus -q`, `thunar -q`).
+An applet's `install.sh` installs the file manager plug-in itself: it gives every applet's folder a "Launch <Name>" item in the file manager's menu, and shows the Services of an applet that has them (below). To install one by hand: `sudo apt install ./command-engine-files-nautilus_<version>-1_<arch>.deb` on Debian and Ubuntu, or `sudo dnf install ./command-engine-files-nautilus-<version>-1.<arch>.rpm` on Fedora (or `-thunar`, `-dolphin`); then restart the file manager (`nautilus -q`, `thunar -q`).
 
 ### Installing an applet
 
@@ -40,7 +40,7 @@ An applet that uses a WebView or a Map needs WebKitGTK or libshumate. AppletBuil
 
 ### Distributing an applet
 
-An applet for Linux is published as an archive per architecture, `<Name>-<version>-linux-<arch>.tar.gz` (`x86_64`, `aarch64`), holding the applet and `install.sh`. The user unpacks it and runs `./install.sh`, which installs the `command-engine` and Swift runtime packages when they are missing, downloading them from the Command Workshop release the applet was built with and checking them against checksums recorded in the archive, copies the applet to `~/Applications` and registers it. For an applet with Services it also installs the plug-in of the desktop's file manager (optional on its screen; `--no-plugin` leaves it out), and quits GNOME Files or Thunar when it is running so that it loads the plug-in. Everything it will do is on one screen, and it asks once.
+An applet for Linux is published as an archive per architecture, `<Name>-<version>-linux-<arch>.tar.gz` (`x86_64`, `aarch64`), holding the applet and `install.sh`. The user unpacks it and runs `./install.sh`, which installs the `command-engine` and Swift runtime packages when they are missing, downloading them from the Command Workshop release the applet was built with and checking them against checksums recorded in the archive, copies the applet to `~/Applications` and registers it. It also installs the plug-in of the desktop's file manager, for the applet folder's "Launch <Name>" item and any Services the applet has (optional on its screen; `--no-plugin` leaves it out), and quits GNOME Files or Thunar when it is running so that it loads the plug-in. Everything it will do is on one screen, and it asks once.
 
 On a Linux machine with AppletBuilder installed from a release, AppletBuilder makes that archive:
 

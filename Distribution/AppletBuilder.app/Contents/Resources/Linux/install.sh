@@ -15,8 +15,9 @@
 #      - required: the distribution packages of the libraries the applet loads by name (libraries in
 #        install-info: a web view's WebKitGTK, ...) that are missing, as the applet's
 #        install-applet.sh --plan names them;
-#      - optional: for an applet with file services, the plug-in that shows them in this desktop's
-#        file manager (command-engine-files-nautilus, -dolphin or -thunar), unless --no-plugin or
+#      - optional: the Command Engine plug-in of this desktop's file manager
+#        (command-engine-files-nautilus, -dolphin or -thunar), which gives the applet's folder a
+#        "Launch <Name>" item and shows the applet's file services, unless --no-plugin or
 #        --no-register.
 #      When the install with the plug-in fails, it is tried once more without it.
 #      The package files come from --packages <folder>, else from packages/ beside this script, else
@@ -63,7 +64,7 @@ while [ $# -gt 0 ]; do
             printf '  --packages     take the packages from this folder, not the download\n'
             printf '  --to           install the applet into this folder (default ~/Applications)\n'
             printf '  --no-register  do not add the applet to the app list and the Services menu\n'
-            printf '  --no-plugin    do not install the file manager plug-in that shows its Services\n'
+            printf '  --no-plugin    do not install the file manager plug-in (Launch item, Services)\n'
             exit 0
             ;;
         *)
@@ -90,6 +91,12 @@ file_services="$(read_info file_services)"
 if [ -z "$applet_name" ] || [ -z "$engine_version" ] || [ -z "$runtime_version" ] || [ -z "$swift_version" ] || [ -z "$architecture" ]; then
     printf 'install.sh: no complete install-info beside this script (%s): unpack the whole archive\n' "$info" >&2
     exit 2
+fi
+# What the file manager plug-in gives this applet, for the screen and the notes: the "Launch <Name>"
+# item on its folder, and its Services when it has file services
+plugin_purpose="the Launch $applet_name item"
+if [ "$file_services" = "yes" ]; then
+    plugin_purpose="the Launch $applet_name item and $applet_name's Services"
 fi
 # An archive made before install-info listed the applet's libraries: they are installed after the
 # copy, by the applet's install-applet.sh --install-packages, as before
@@ -264,24 +271,25 @@ if [ -n "$unknown_libraries" ]; then
     notes+=("No package is known here for these libraries $applet_name uses:${unknown_libraries}. Install them with the system's package manager.")
 fi
 
-# The plug-in: only for an applet with file services that is registered (its Services listed)
+# The plug-in: for an applet that is registered (on the app list): every applet gets its Launch item,
+# and one with file services its Services
 plugin_file=""
 plugin_failed=""
-if [ "$file_services" = "yes" ] && [ "$register" -eq 1 ]; then
+if [ "$register" -eq 1 ]; then
     case "$plugin_state" in
         installed) already="${already:+$already, }$plugin_package" ;;
         missing)
             if [ "$want_plugin" -eq 1 ]; then
                 plugin_file="$(package_file "$plugin_package" "$engine_version")"
             else
-                notes+=("Left out (--no-plugin): $plugin_package; $plugin_manager shows no Services for $applet_name without it.")
+                notes+=("Left out (--no-plugin): $plugin_package, which gives $plugin_manager $plugin_purpose.")
             fi
             ;;
         none)
             if [ -z "$XDG_CURRENT_DESKTOP" ]; then
-                notes+=("No desktop session here (no XDG_CURRENT_DESKTOP), so no file manager plug-in is installed: run ./install.sh in a terminal on the desktop for $applet_name's Services.")
+                notes+=("No desktop session here (no XDG_CURRENT_DESKTOP), so no file manager plug-in is installed: run ./install.sh in a terminal on the desktop for $plugin_purpose.")
             else
-                notes+=("$plugin_manager has no file manager Command Engine has a plug-in for: $applet_name's Services are not in a menu.")
+                notes+=("$plugin_manager has no file manager Command Engine has a plug-in for: no menu has $plugin_purpose.")
             fi
             ;;
     esac
@@ -348,10 +356,10 @@ if [ -n "$plugin_file" ]; then
         fi
     fi
     if [ -n "$plugin_missing_from" ]; then
-        notes+=("$plugin_missing_from: $plugin_manager shows no Services for $applet_name until it is installed.")
+        notes+=("$plugin_missing_from: $plugin_manager gets $plugin_purpose once it is installed.")
         plugin_file=""
     else
-        screen_lines+=("$plugin_package|optional|shows $applet_name's Services in $plugin_manager (leave out: --no-plugin)")
+        screen_lines+=("$plugin_package|optional|gives $plugin_manager $plugin_purpose (leave out: --no-plugin)")
     fi
 fi
 if [ ${#needed_files[@]} -eq 0 ] && [ -z "$plugin_file" ]; then
@@ -683,7 +691,7 @@ if [ "$register" -eq 1 ]; then
         printf '%s\n' "$register_output"
         printf 'Adding %s to the app list failed (above).\n' "$applet_name"
         result=1
-    elif [ "$file_services" != "yes" ] || [ -z "$plugin_state" ]; then
+    elif [ -z "$plugin_state" ]; then
         # The screen had nothing on the file manager plug-in (an older archive or applet): its note
         printf '%s\n' "$register_output" | /usr/bin/sed -n '/^Note: /p'
     fi
@@ -694,18 +702,22 @@ if [ -n "$unknown_libraries" ]; then
     printf 'Still missing:%s (see above); %s may start without it.\n' "$unknown_libraries" "$applet_name"
 fi
 if [ -n "$plugin_failed" ]; then
-    printf '%s could not be installed (above): %s shows no Services for %s.\n' "$plugin_failed" "$plugin_manager" "$applet_name"
-    result=1
+    printf '%s could not be installed (above): %s does not get %s.\n' "$plugin_failed" "$plugin_manager" "$plugin_purpose"
+    # A failure only for an applet with file services, which has no Services menu without the
+    # plug-in; for another applet it costs the Launch item, a convenience (as --check counts it)
+    if [ "$file_services" = "yes" ]; then
+        result=1
+    fi
 fi
 if [ -n "$plugin_file" ]; then
     if [ -n "$quit_program" ]; then
         "/usr/bin/$quit_program" -q > /dev/null 2>&1
         status=$?
         if [ "$status" -ne 0 ]; then
-            printf '%s did not quit (status %s): it shows %s'"'"'s Services once you close its windows.\n' "$plugin_manager" "$status" "$applet_name"
+            printf '%s did not quit (status %s): it shows %s once you close its windows.\n' "$plugin_manager" "$status" "$plugin_purpose"
         fi
     elif [ "$plugin_package" = "command-engine-files-dolphin" ]; then
-        printf 'Dolphin shows %s'"'"'s Services in the windows it opens after you close all of its windows.\n' "$applet_name"
+        printf 'Dolphin shows %s in the windows it opens after you close all of its windows.\n' "$plugin_purpose"
     fi
 fi
 exit "$result"
