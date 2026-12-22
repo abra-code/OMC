@@ -4,8 +4,9 @@ away, for the current user.
 
 The applet's Info.plist declares its services as on macOS (NSServices): each item's NSUserData is
 the command it runs, NSMenuItem's "default" its title, and NSSendFileTypes the files it takes (Apple
-type identifiers such as public.folder). A service for text only (NSSendTypes) is left out: a file
-manager has files, not text.
+type identifiers such as public.folder, or types the applet declares in UTImportedTypeDeclarations or
+UTExportedTypeDeclarations with a MIME type). A service for text only (NSSendTypes) is left out: a
+file manager has files, not text.
 
 install writes $XDG_DATA_HOME/command/services/<CFBundleIdentifier>.services (XDG_DATA_HOME defaults
 to ~/.local/share), which the Command Workshop file manager plug-ins read: the applet's name, its program, and
@@ -105,6 +106,38 @@ ANY_ITEM_MIME_TYPES = {
 }
 
 
+def declared_mime_types(info):
+    """The MIME types of the types the applet declares itself (UTImportedTypeDeclarations and
+    UTExportedTypeDeclarations): {identifier: [MIME types]} from each declaration's
+    UTTypeTagSpecification "public.mime-type", a string or an array. An applet declares a type
+    macOS does not know (reStructuredText, Org, ...) and may give one the type table lacks a MIME
+    type that a service can take on Linux. A declaration that is not well formed, or a value that is
+    not a MIME type (MIME_TYPE_PATTERN, matched whole: its "$" alone would let a trailing line break
+    through, and no ";" or line break may reach the key file), is passed over:
+    macOS reads these keys too, and the services that do not need them are still listed."""
+    result = {}
+    for key in ("UTExportedTypeDeclarations", "UTImportedTypeDeclarations"):
+        declarations = info.get(key, [])
+        if not isinstance(declarations, list):
+            continue
+        for declaration in declarations:
+            if not isinstance(declaration, dict):
+                continue
+            identifier = declaration.get("UTTypeIdentifier")
+            tags = declaration.get("UTTypeTagSpecification")
+            if not isinstance(identifier, str) or not isinstance(tags, dict):
+                continue
+            values = tags.get("public.mime-type", [])
+            if isinstance(values, str):
+                values = [values]
+            if not isinstance(values, list):
+                continue
+            mime_types = result.setdefault(identifier, [])
+            mime_types.extend(item for item in values
+                              if isinstance(item, str) and app_entry.MIME_TYPE_PATTERN.fullmatch(item) and item not in mime_types)
+    return {identifier: mime_types for identifier, mime_types in result.items() if mime_types}
+
+
 def files_the_older_way(send_types):
     """NSSendTypes naming files by pasteboard type: "NSFilenamesPboardType" (AppletBuilder's file
     services) or "public.file-url"; OMCApplet's service check takes the same two."""
@@ -114,10 +147,13 @@ def files_the_older_way(send_types):
 def file_services(info, plist_path):
     """The applet's file services: [{"title", "command", "mimeTypes"}], in NSServices order. A
     malformed NSServices is a UsageError; an item that is not a file service is left out, and one
-    whose types have no known MIME type is left out with a message."""
+    whose types have no known MIME type is left out with a message. A type's MIME types come from
+    the "any item" table above, else linux-app-entry.py's type table, else the applet's own type
+    declarations (declared_mime_types)."""
     services = info.get("NSServices", [])
     if not isinstance(services, list):
         raise UsageError(plist_path + ": NSServices is not an array")
+    declared = declared_mime_types(info)
     result = []
     for index, service in enumerate(services):
         where = plist_path + ": NSServices item " + str(index)
@@ -140,7 +176,7 @@ def file_services(info, plist_path):
         mime_types = []
         unknown = []
         for identifier in identifiers:
-            known = ANY_ITEM_MIME_TYPES.get(identifier) or app_entry.UTI_MIME_TYPES.get(identifier)
+            known = ANY_ITEM_MIME_TYPES.get(identifier) or app_entry.UTI_MIME_TYPES.get(identifier) or declared.get(identifier)
             if known:
                 mime_types.extend(item for item in known if item not in mime_types)
             else:

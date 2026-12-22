@@ -189,6 +189,35 @@ class CommandServicesTests(unittest.TestCase):
         self.assertIn("no MIME type known for com.example.nothing", result.stderr)
         self.assertEqual(self.listing("com.example.Odd")["services"], [{"title": "Images", "command": "images", "mimeTypes": ["image/png"]}])
 
+    def test_types_the_applet_declares_take_their_mime_types(self):
+        def declaration(identifier, mime_types):
+            return {"UTTypeIdentifier": identifier, "UTTypeConformsTo": ["public.plain-text"],
+                    "UTTypeTagSpecification": {"public.filename-extension": ["x"], "public.mime-type": mime_types}}
+        documents = dict(FIND_SERVICE, NSUserData="convert", NSMenuItem={"default": "Convert"},
+                         NSSendFileTypes=["net.daringfireball.markdown", "org.docutils.restructuredtext", "org.example.exported",
+                                          "org.example.bad", "org.example.none"])
+        info = {"CFBundleIdentifier": "com.example.Docs", "NSServices": [documents],
+                "UTImportedTypeDeclarations": [
+                    declaration("org.docutils.restructuredtext", "text/x-rst"),
+                    # A type the table knows keeps the table's MIME type
+                    declaration("net.daringfireball.markdown", ["text/x-other"]),
+                    # Not MIME types: passed over, so the type has none
+                    declaration("org.example.bad", ["text/plain;charset=utf-8", "no-slash", "text/x-bad\n", 7]),
+                    "not a dictionary", {"UTTypeIdentifier": "org.example.none"}],
+                "UTExportedTypeDeclarations": [declaration("org.example.exported", ["application/x-example", "application/x-example"])]}
+        folder = self.applet("Docs.app", info)
+        result = self.run_script("install", folder)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.listing("com.example.Docs")["services"][0]["mimeTypes"],
+                         ["text/markdown", "text/x-rst", "application/x-example"])
+        # Declarations that are not arrays leave the services that do not need them listed
+        info.update(UTImportedTypeDeclarations="none", UTExportedTypeDeclarations={"UTTypeIdentifier": "x"})
+        with open(os.path.join(folder, "Contents", "Info.plist"), "wb") as file:
+            plistlib.dump(info, file)
+        result = self.run_script("install", folder)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.listing("com.example.Docs")["services"][0]["mimeTypes"], ["text/markdown"])
+
     def test_malformed_services_are_refused_and_leave_the_listing(self):
         folder = self.applet("Bad.app", {"CFBundleIdentifier": "com.example.Bad", "NSServices": [FIND_SERVICE]})
         self.assertEqual(self.run_script("install", folder).returncode, 0)

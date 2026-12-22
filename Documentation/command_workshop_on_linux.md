@@ -127,6 +127,7 @@ An applet's file services (its `NSServices` entries that take files, as AppletBu
 
 - GNOME Files (Nautilus 43 or newer), Thunar 4.16 or newer, and Dolphin (KDE Frameworks 6).
 - A service shows for the kinds of files its `NSSendFileTypes` name (folders, images, any file, ...); a text service is a macOS Services menu item only.
+- A type that Command Workshop does not know on Linux (a Word document, reStructuredText, ...) needs a MIME type: declare it in the applet's `UTImportedTypeDeclarations` (or `UTExportedTypeDeclarations`, for a type of its own) with a `public.mime-type` tag, as on macOS. Files of a type with no known MIME type do not get the service, and a service none of whose types has one is left out of the menu, with a message when the applet is added to the desktop.
 - A service for any file or folder (`public.item`, or the older `NSFilenamesPboardType`) shows for every selection. That adds a menu item only: the applet is offered to open files just for the types its `CFBundleDocumentTypes` name, and its desktop entry leaves out "any file" types, so it never becomes the default application for every file.
 - Selecting one applet bundle adds **Launch <Name>**.
 - The file manager runs `<applet> --command-service <command id> <files>`; the applet runs the service only if its Info.plist declares it.
