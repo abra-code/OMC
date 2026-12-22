@@ -42,4 +42,20 @@ empty_status=$?
 check "exit status 1" "1" "$empty_status"
 check "no PNG written" "no" "$([ -e "$work/empty.png" ] && echo yes || echo no)"
 
+section "5. the SVG icons AppletBuilder ships start the svg tag near the file start"
+# GNOME Shell and GNOME Files load icons with gdk-pixbuf, which recognizes an SVG by
+# the start of the file: an applet icon whose svg tag came at byte 273, behind a
+# comment, showed blank in Ubuntu 26.04's app list. New applets take their icon
+# from Icons/, so these must keep comments inside the svg element.
+svg_count=0
+for _svg in "$OMC_APP_BUNDLE_PATH/Contents/Resources/AppletBuilder.svg" \
+            "$OMC_APP_BUNDLE_PATH"/Contents/Resources/Icons/*.svg; do
+    [ -f "$_svg" ] || continue
+    svg_count=$((svg_count + 1))
+    _offset="$(/usr/bin/grep -b -o '<svg' "$_svg" | /usr/bin/head -n 1 | /usr/bin/cut -d: -f1)"
+    check "$(/usr/bin/basename "$_svg"): svg tag within the first 256 bytes" "yes" \
+        "$([ -n "$_offset" ] && [ "$_offset" -lt 256 ] && echo yes || echo no)"
+done
+check "the SVG icons were found" "yes" "$([ "$svg_count" -ge 2 ] && echo yes || echo no)"
+
 omctest_end
