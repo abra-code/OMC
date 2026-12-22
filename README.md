@@ -6,7 +6,7 @@ Most of the Command Workshop development effort nowadays is directed towards **b
 In contemporary terms you could describe Command Workshop as low code or no code macOS app development environment.  
 One exemple of Command Workshop app is [AppletBuilder](https://github.com/abra-code/OMC/tree/master/Distribution/AppletBuilder.app) itself in version 5 distribution. Other apps:  
 
-[AIChat](https://github.com/abra-code/AIChatApp)  
+[Cadabra](https://github.com/abra-code/Cadabra)  
 [ICEdit](https://github.com/abra-code/ICEditApp)  
 [TextUtil](https://github.com/abra-code/TextUtilApp)  
 [DocToDoc](https://github.com/abra-code/DocToDocApp)  
