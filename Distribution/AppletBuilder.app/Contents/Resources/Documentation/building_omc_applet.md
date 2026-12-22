@@ -500,7 +500,7 @@ while read -r pid; do
 done < "${HOME}/Library/Preferences/com.example.myapp.pids"
 ```
 
-See [AIChatApp](https://github.com/abra-code/AIChatApp) for full example.
+See [Cadabra](https://github.com/abra-code/Cadabra) for full example.
 
 ### Best Practices
 
@@ -585,7 +585,7 @@ MyApp.app/
 - [FindApp](https://github.com/abra-code/FindApp)
 - [DeltaApp](https://github.com/abra-code/DeltaApp)
 - [XattrApp](https://github.com/abra-code/XattrApp)
-- [AIChatApp](https://github.com/abra-code/AIChatApp)
+- [Cadabra](https://github.com/abra-code/Cadabra)
 
 ### Tools Reference
 - [omc_dialog_control](omc_dialog_control--help.md) — Manipulate dialog controls

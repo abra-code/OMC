@@ -1374,7 +1374,7 @@ The Command Workshop project includes additional help files in the same director
 [Find.app](https://github.com/abra-code/FindApp)<br>
 [Delta.app](https://github.com/abra-code/DeltaApp)<br>
 [Xattr.app](https://github.com/abra-code/XattrApp)<br>
-[AIChat.app](https://github.com/abra-code/AIChatApp)<br>
+[Cadabra.app](https://github.com/abra-code/Cadabra)<br>
 
 ---
 
