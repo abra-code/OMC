@@ -17,6 +17,8 @@
 #   2. mistune (markdown-to-HTML converter)
 #   2b. Python thinning toolkit - checks AppletBuilder's own thin_applet_python.py and vendors
 #      the three Python-Embedding tools it drives into Contents/Library/python_thinning
+#   2c. icedit (the checkout next to OMC, ../icedit), which makes an applet's flat Linux icon from its
+#      .icon, into Contents/Library/icedit
 #   3. OMC documentation
 #   3b. The agent skill (Skill/build_skill.py, which writes each flavor's SKILL.md into the bundle)
 #   4. ActionUI documentation (from the built ActionUIDocumentation bundle)
@@ -1158,6 +1160,61 @@ fi
 if [ "$thinning_failed" -eq 1 ]; then
     echo -e "  ${RED}The Python thinning toolkit could not be vendored${NC}"
     exit 1
+fi
+
+echo ""
+
+# ════════════════════════════════════════════════════════════
+# 2c. icedit
+# ════════════════════════════════════════════════════════════
+#
+# The copy in the bundle is committed, so without a checkout it is kept as it is.
+
+echo "── Checking icedit ──"
+
+ICEDIT_SRC="$OMC_ROOT/../icedit"
+DEST_ICEDIT="$APPLET_BUILDER/Contents/Library/icedit"
+if [ ! -f "$ICEDIT_SRC/icedit" ] || [ ! -d "$ICEDIT_SRC/icon_editor" ] || [ ! -d "$ICEDIT_SRC/templates" ]; then
+    if [ ! -f "$DEST_ICEDIT/icedit" ]; then
+        echo -e "  ${RED}icedit is missing from $DEST_ICEDIT, and there is no checkout at: $ICEDIT_SRC${NC}"
+        exit 1
+    fi
+    echo -e "  ${YELLOW}icedit not found at: $ICEDIT_SRC${NC}"
+    echo "    Keeping the copy already in the app. Clone it beside OMC to update it:"
+    echo "    https://github.com/abra-code/icedit"
+else
+    icedit_stage="$(/usr/bin/mktemp -d)"
+    if [ -z "$icedit_stage" ]; then
+        echo -e "  ${RED}Failed to create a temporary directory for icedit${NC}"
+        exit 1
+    fi
+    /bin/mkdir -p "$icedit_stage/icedit/icon_editor" "$icedit_stage/icedit/templates" \
+        && /bin/cp "$ICEDIT_SRC/icedit" "$ICEDIT_SRC/LICENSE" "$icedit_stage/icedit/" \
+        && /bin/cp "$ICEDIT_SRC/icon_editor/"*.py "$icedit_stage/icedit/icon_editor/" \
+        && /bin/cp "$ICEDIT_SRC/templates/"*.svg "$icedit_stage/icedit/templates/"
+    stage_rc=$?
+    if [ "$stage_rc" -ne 0 ]; then
+        echo -e "  ${RED}Failed to copy icedit from: $ICEDIT_SRC${NC}"
+        /bin/rm -rf "$icedit_stage"
+        exit 1
+    fi
+    /usr/bin/diff -r -q -x __pycache__ "$icedit_stage/icedit" "$DEST_ICEDIT" > /dev/null 2>&1
+    match_rc=$?
+    if [ "$match_rc" -eq 0 ]; then
+        echo -e "  ${GREEN}icedit up to date${NC}"
+    else
+        /bin/rm -rf "$DEST_ICEDIT"
+        /bin/mv "$icedit_stage/icedit" "$DEST_ICEDIT"
+        mv_rc=$?
+        if [ "$mv_rc" -ne 0 ]; then
+            echo -e "  ${RED}Failed to copy icedit to: $DEST_ICEDIT${NC}"
+            /bin/rm -rf "$icedit_stage"
+            exit 1
+        fi
+        echo -e "  ${GREEN}icedit updated${NC}"
+        updated=1
+    fi
+    /bin/rm -rf "$icedit_stage"
 fi
 
 echo ""

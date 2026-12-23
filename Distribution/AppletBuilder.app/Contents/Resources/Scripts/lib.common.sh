@@ -363,6 +363,28 @@ ab_shipped_icon_svg() { # <.icon or .icns path>
     return 0
 }
 
+# The flat SVG a Linux applet carries for an .icon or .icns, or nothing: the one AppletBuilder ships for
+# its own icons, else for an .icon one that icedit composes into the given folder. What icedit says (what
+# it left out, or why it made none) is in icedit.log there.
+ab_linux_icon_svg() { # <.icon or .icns path> <temporary folder>
+    local shipped="$(ab_shipped_icon_svg "$1")"
+    if [ -n "$shipped" ]; then
+        printf '%s\n' "$shipped"
+        return 0
+    fi
+    case "$1" in
+        *.icon) ;;
+        *) return 0 ;;
+    esac
+    local composed="$2/$(/usr/bin/basename -- "${1%.icon}").svg"
+    "$python3" "${OMC_APP_BUNDLE_PATH}/Contents/Library/icedit/icedit" compose_linux "$1" --output "$composed" > /dev/null 2> "$2/icedit.log"
+    local compose_status=$?
+    if [ "$compose_status" -eq 0 ] && [ -f "$composed" ]; then
+        printf '%s\n' "$composed"
+    fi
+    return 0
+}
+
 # The file that shows an applet's icon in AppletBuilder's windows, or nothing: Resources/<name>.icns
 # on macOS; on Linux, whose GTK reads no .icns, the SVG, else the PNG (the SVG first, as an earlier
 # install may have left a PNG of the same name beside the SVG installed now; applet_install_icon)

@@ -66,7 +66,7 @@ MyApplet.app/
     Library/                       embedded Python, Python packages (optional)
 ```
 
-- **Icon:** `CFBundleIconFile` names an `.svg` or a `.png` (at most 512 pixels) in `Resources`; `.icns` is not used. AppletBuilder writes one from the applet's icon at each build, on macOS as well.
+- **Icon:** `CFBundleIconFile` names an `.svg` or a `.png` (at most 512 pixels) in `Resources`; `.icns` is not used. AppletBuilder writes one when you choose the applet's icon, on macOS as well: for an Icon Composer `.icon` a flat SVG with the icon's own colors and layers on a Linux tile, for an `.icns` or a `.png` a PNG. [ICEdit](https://github.com/abra-code/ICEditApp) shows that SVG in its Linux look and can change the tile; the settings are in the `.icon`, and AppletBuilder uses them.
 - **No signing:** a Linux applet is not code signed, notarized or thinned.
 - **One system per bundle:** the engine in `Frameworks` is built for one system. To move an applet between macOS and Linux, copy the bundle and build it with AppletBuilder on the other system: the build replaces the other system's executable, engine and embedded Python with its own, and lists any other program in the applet that was built for the other system (the applet's own helpers, compiled Python modules), which the author rebuilds. Commands, scripts and windows need no change unless they use a macOS-only feature listed below.
 - **Embedded Python** is a Linux build, in `Contents/Library/Python`, as on macOS.

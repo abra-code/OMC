@@ -377,6 +377,48 @@ def test_create_build() -> None:
                            capture_output=True)
 
 
+def test_linux_icon() -> None:
+    """The icon a Linux applet carries: a flat SVG for an .icon, a PNG for anything else."""
+    print("Linux icon:")
+    scripts = CLI.parent.parent / "Scripts"
+    icons = CLI.parent.parent / "Icons"
+    contents = CLI.parents[2]
+
+    def linux_svg(icon: Path, folder: Path) -> Path | None:
+        environment = dict(os.environ, OMC_APP_BUNDLE_PATH=str(contents.parent))
+        p = subprocess.run(["/bin/bash", "-c", '. "$1"; ab_linux_icon_svg "$2" "$3"', "bash",
+                            str(scripts / "lib.common.sh"), str(icon), str(folder)],
+                           capture_output=True, text=True, env=environment)
+        return Path(p.stdout.strip()) if p.stdout.strip() else None
+
+    with tempfile.TemporaryDirectory() as d:
+        d = Path(d)
+        work = d / "work"
+        work.mkdir()
+        own = linux_svg(icons / "Bolt.icon", work)
+        check("AppletBuilder's own icon -> the SVG it ships", own == icons / "Bolt.svg", str(own))
+        check("AppletBuilder's own .icns -> the same", linux_svg(icons / "Bolt.icns", work) == icons / "Bolt.svg")
+
+        custom = d / "My Icon.icon"
+        shutil.copytree(icons / "Tools.icon", custom)
+        # An SVG beside a user's .icon is more likely the drawing it was made from
+        (d / "My Icon.svg").write_text("<svg xmlns='http://www.w3.org/2000/svg'/>")
+        made = linux_svg(custom, work)
+        text = made.read_text() if made else ""
+        check("a custom .icon -> an SVG made from it", made == work / "My Icon.svg", str(made))
+        check("... with the tile and the layer", 'id="tile-face"' in text and 'id="layer-1"' in text, text[:200])
+        (custom / "linux.json").write_text('{"version": 1, "template": "circle-tile"}')
+        made = linux_svg(custom, work)
+        check("... and its Linux settings", bool(made) and "<circle" in made.read_text(), str(made))
+
+        (custom / "icon.json").write_text("{")
+        (work / "My Icon.svg").unlink(missing_ok=True)
+        check("an unreadable .icon -> none", linux_svg(custom, work) is None)
+        check("... and the reason is kept", (work / "icedit.log").read_text().strip() != "")
+        shutil.copyfile(icons / "Bolt.icns", d / "Other.icns")
+        check("another .icns -> none", linux_svg(d / "Other.icns", work) is None)
+
+
 def _uuids(executable: Path) -> list[str]:
     """The Mach-O UUID of each architecture in `executable`, as macho_set_uuid.py --show prints them."""
     tool = CLI.parent.parent / "Scripts" / "macho_set_uuid.py"
@@ -610,6 +652,7 @@ def main() -> int:
     test_preview()
     test_create_arg_errors()
     test_create_build()
+    test_linux_icon()
     test_executable_uuid()
     test_shell_client_install()
     print(f"\n{_passed} passed, {_failed} failed.")

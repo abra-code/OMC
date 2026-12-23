@@ -51,7 +51,8 @@ applet_set_bundle_id() {
 
 # Compile and install icon
 applet_install_icon() {
-    local icon_source="$1"
+    # An .icon is a folder: a shell completes its name with a slash
+    local icon_source="${1%/}"
     local app_path="$2"
 
     if [ -z "$icon_source" ] || [ ! -e "$icon_source" ]; then
@@ -93,10 +94,11 @@ applet_install_icon() {
         fi
     fi
 
-    # Both systems: the icon a Linux applet carries (owner's Q5): an SVG as given; for one of
-    # AppletBuilder's own icons the flat SVG it ships; else Resources/<icon>.png, from the .icns
-    # just compiled where there is one, or from the source (icon_png.py takes an .icns, an .icon
-    # with its .icns beside it, or a .png). Made on macOS too, as one bundle source serves both.
+    # Both systems: the icon a Linux applet carries (owner's Q5): an SVG as given; for an .icon the
+    # flat SVG icedit composes from it (AppletBuilder's own icons have theirs ready); else
+    # Resources/<icon>.png, from the .icns just compiled where there is one, or from the source
+    # (icon_png.py takes an .icns, an .icon with its .icns beside it, or a .png). Made on macOS too,
+    # as one bundle source serves both.
     if [ "$source_extension" = "svg" ]; then
         /bin/cp "$icon_source" "$resources_dir/$icon_base.svg"
         local svg_status=$?
@@ -106,10 +108,11 @@ applet_install_icon() {
             success=1
         fi
     else
-        # The flat Linux icon shipped beside an .icon or .icns: AppletBuilder's Icons carry one
-        # per icon, the rounded tile with the glyph on top (hand-composed until icedit makes
-        # them, owner 2026-11-12). Without one, a PNG taken from the .icns.
-        local flat_svg="$(ab_shipped_icon_svg "$icon_source")"
+        # Without a flat SVG (an .icns or a .png, or an .icon that icedit cannot read), a PNG
+        local flat_svg="$(ab_linux_icon_svg "$icon_source" "$temp_dir")"
+        if [ -s "$temp_dir/icedit.log" ]; then
+            ab_log "Linux icon: $(/bin/cat "$temp_dir/icedit.log")"
+        fi
         if [ -n "$flat_svg" ]; then
             /bin/cp "$flat_svg" "$resources_dir/$icon_base.svg"
             local flat_status=$?
@@ -131,6 +134,16 @@ applet_install_icon() {
             if [ "$png_status" -eq 0 ]; then
                 if ! ab_on_macos; then
                     success=1
+                fi
+                # Linux shows an SVG of this name before the PNG. A .png chosen on Linux is meant to
+                # be the icon there, so it replaces the SVG; an .icns is a Mac icon, and the SVG may
+                # have been made for Linux by hand, so it stays
+                if [ -f "$resources_dir/$icon_base.svg" ]; then
+                    if ! ab_on_macos && [ "$source_extension" = "png" ]; then
+                        /bin/rm -f "$resources_dir/$icon_base.svg"
+                    else
+                        ab_log "Linux keeps showing $icon_base.svg. To use $icon_base.png there, remove the SVG from Resources"
+                    fi
                 fi
             else
                 ab_log "Icon PNG not made: ${png_output}"

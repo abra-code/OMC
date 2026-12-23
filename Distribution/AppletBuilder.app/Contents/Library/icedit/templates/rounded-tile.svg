@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+<!--
+  Rounded-tile app icon background, for Linux app icons and others drawn without Icon Composer.
+
+  Canvas: 1024 x 1024. Tile: a plain rounded square, 944 x 944 at (40, 24), corner radius 189
+  (circular arcs), with a darker side 32 units deep below it, as GNOME's app icons show their
+  depth. Nothing else: no gloss, highlight or glass. With its side the tile covers 944 x 976 of
+  the canvas, as GNOME Settings (960 x 976) and Web do: a dark square tile drawn smaller, at
+  Terminal's 832, looked small beside them in the app grid.
+
+  Artwork drawn for an Icon Composer .icon bundle is relative to the tile, which fills that
+  bundle's 1024 artboard. Placed here it needs the artboard mapped onto the tile:
+  transform="translate(40, 24) scale(0.921875)" on a group holding it. Within the artboard, a layer
+  is centered, scaled by its "scale" about the artboard's center and moved by its
+  "translation-in-points". For a layer w wide and h high:
+  translate(512 + tx, 512 + ty) scale(s) translate(-w/2, -h/2).
+  An SVG layer is as large as its own width and height, or as its viewBox when it does not give
+  both; a 768 x 768 glyph is 768 wide, a 24 x 24 one only 24. A bitmap is as large as its pixels.
+  "icedit compose_linux" fills this template from a .icon bundle by these rules.
+
+  Put glyph layers in the "layers" group, which already maps the artboard onto the tile; the
+  safe area for artwork is the artboard's middle 768 x 768.
+
+  Keep the result to SVG 1.2 Tiny plus plain groups, so every Linux desktop draws it. KDE Plasma
+  draws app icons (taskbar, launcher, Dolphin) with Qt's SVG renderer, which supports SVG 1.2 Tiny
+  and, since Qt 6.7, a few SVG 1.1 extras (mask, symbol, marker, pattern, filter); through Qt 6.12
+  it draws no nested <svg> element and no <clipPath>. GNOME and Xfce use librsvg, which draws
+  both, so an icon can look right there and be broken in Plasma (a nested <svg> layer is left out:
+  only the tile shows). So:
+  - Do not paste a layer SVG in as a nested <svg>. Put its contents in a group whose transform does
+    what the nested viewport did: for a layer W wide and H high with the viewBox "x y w h",
+    s = min(W / w, H / h), transform="translate((W - w*s)/2 - x*s, (H - h*s)/2 - y*s) scale(s)",
+    inside the layer's own placement group.
+  - No clipPath; no CSS style sheets or "style" attributes beyond what SVG Tiny allows; no
+    external references (href to files) or embedded bitmaps where a vector will do.
+  - Check a new icon in Plasma (or with Qt's QSvgRenderer), not only in a browser or librsvg.
+  - Keep the svg start tag right after the XML declaration, and comments like this one inside the
+    svg element, never before it. GNOME Shell and GNOME Files load icons with gdk-pixbuf, which
+    recognizes an SVG by the start of the file: with the svg tag at byte 273, behind a comment,
+    Ubuntu 26.04 showed a blank app icon ("Couldn't recognize the image file format"). GTK 4 apps,
+    glycin, browsers and macOS draw such a file, so only GNOME shows it.
+
+  Colors: the face is filled by the "face-fill" gradient, top to bottom (x1/y1 to x2/y2, in the
+  tile's own 0..1 box: x1="0" y1="0" x2="1" y2="1" runs corner to corner); give both stops the
+  same color for a solid tile. The side is "side-fill", usually the face's bottom color, darker.
+-->
+  <defs>
+    <linearGradient id="face-fill" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#4b4b52"/>
+      <stop offset="1" stop-color="#1f1f23"/>
+    </linearGradient>
+    <linearGradient id="side-fill" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#121214"/>
+      <stop offset="1" stop-color="#121214"/>
+    </linearGradient>
+  </defs>
+  <rect id="tile-side" x="40" y="56" width="944" height="944" rx="189" fill="url(#side-fill)"/>
+  <rect id="tile-face" x="40" y="24" width="944" height="944" rx="189" fill="url(#face-fill)"/>
+  <g id="layers" transform="translate(40, 24) scale(0.921875)">
+  </g>
+</svg>
