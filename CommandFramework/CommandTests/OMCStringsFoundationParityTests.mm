@@ -218,6 +218,64 @@ static CFStringRef CreateFromCharacters(const std::vector<UniChar> &chars)
     [self assertNoMismatches];
 }
 
+// Not a Foundation parity check either. The default escaping mode puts a value into shell text
+// without quotes, so the shell must take it as one word holding exactly the value. A value that
+// began with "#" was a comment: the rest of the line was dropped and, after a line break in the
+// value, the next line ran as a command ("#", line break, "/tmp/payload"). "~root" became root's
+// home folder. zsh, usually the shell in Terminal, also takes "=ls" as the path of ls and, on a
+// typed line that begins with "^", repeats the previous command with a change ("^old^;id^" ran "id").
+// Each value goes through a real /bin/sh and /bin/zsh here; zsh has no typed history when run this
+// way, but with extended patterns on, an unescaped "^" is a file pattern, which shows the same gap.
+- (void)testBackslashEscapedTextIsOneShellWord
+{
+    NSArray<NSString *> *values = @[
+        @"#", @"#comment", @"# two words", @"a #b", @"a#b",
+        @"#\n/usr/bin/id", @"first\n#second\n/usr/bin/id\n", @"line one\nline two", @"cr\rhere",
+        @"~", @"~root", @"~/Documents", @"a~b", @"a ~",
+        @"=", @"=ls", @"==", @"a=b", @"^", @"^b", @"a^b", @"x\n^old^;/usr/bin/id^",
+        @"$(/usr/bin/id)", @"`/usr/bin/id`", @"${HOME}", @"$HOME", @"a;/usr/bin/id", @"a&/usr/bin/id", @"a|/usr/bin/id",
+        @"a>b<c", @"it's \"quoted\"", @"*?[x]{a,b}", @"!$&'()", @"tab\there", @"back\\slash", @"trailing\\",
+        @"-n", @"--", @"%s%d", @"plain", @"two  spaces", @" leading and trailing ",
+    ];
+    NSArray<NSArray<NSString *> *> *shells = @[ @[ @"/bin/sh", @"-c" ], @[ @"/bin/zsh", @"-f", @"-o", @"extendedglob", @"-c" ] ];
+    for(NSString *value in values)
+    {
+        CFObj<CFStringRef> escaped( CreateEscapedStringCopy((__bridge CFStringRef)value, kEscapeWithBackslash) );
+        XCTAssertTrue(escaped != NULL, @"%@", value);
+        if(escaped == NULL)
+            continue;
+
+        // One "[word]" per word the shell makes of the escaped text
+        NSString *script = [NSString stringWithFormat:@"/usr/bin/printf '[%%s]' %@", (__bridge NSString *)(CFStringRef)escaped];
+        for(NSArray<NSString *> *shell in shells)
+        {
+            NSTask *task = [[NSTask alloc] init];
+            task.executableURL = [NSURL fileURLWithPath:shell[0]];
+            task.arguments = [[shell subarrayWithRange:NSMakeRange(1, shell.count - 1)] arrayByAddingObject:script];
+            NSPipe *output = [NSPipe pipe];
+            task.standardOutput = output;
+            task.standardError = [NSPipe pipe];
+            NSError *error = nil;
+            XCTAssertTrue([task launchAndReturnError:&error], @"%@: %@", value, error);
+            NSData *data = [output.fileHandleForReading readDataToEndOfFile];
+            [task waitUntilExit];
+            NSString *printed = [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding];
+
+            // A backslash before a line feed joins the two lines, so the value loses its line feeds;
+            // nothing after one may run
+            NSString *expectedValue = [value stringByReplacingOccurrencesOfString:@"\n" withString:@""];
+            NSString *expected = [NSString stringWithFormat:@"[%@]", expectedValue];
+            XCTAssertEqualObjects(printed, expected, @"%@ value: %@ escaped: %@", shell[0], value, (__bridge NSString *)(CFStringRef)escaped);
+            XCTAssertEqual(task.terminationStatus, 0, @"%@ %@", shell[0], value);
+        }
+    }
+
+    // Files chosen in a dialog are escaped once: escaped twice, the shell got "/tmp/a\#b"
+    NSArray<NSURL *> *chosen = @[ [NSURL fileURLWithPath:@"/tmp/a#b" isDirectory:NO], [NSURL fileURLWithPath:@"/tmp/c d" isDirectory:NO] ];
+    CFObj<CFStringRef> paths( CreateStringFromCFURLArray((__bridge CFArrayRef)chosen, CreatePathFromCFURL, CFSTR(" "), NULL, NULL, kEscapeWithBackslash) );
+    XCTAssertEqualObjects((__bridge NSString *)(CFStringRef)paths, @"/tmp/a\\#b /tmp/c\\ d");
+}
+
 // Not a Foundation parity check, but OMCStrings.cpp compiles into this bundle. Text for Terminal
 // and iTerm is typed into a shell, where control characters are editing keys: a file name
 // "a<Ctrl-U>id<Ctrl-O>" erased the command and ran "id".

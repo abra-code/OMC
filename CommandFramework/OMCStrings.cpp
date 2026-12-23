@@ -427,7 +427,7 @@ As a test, I created in Finder a folder named:
 	#`~!@$%^&*()_+={}[-]|\;'",.<>?/
 
 This function created an escaped version of it:
-	#\`~\!@\$%^\&\*\(\)_+=\{\}\[-\]\|\\\;\'\",.\<\>\?:
+	\#\`\~\!@\$%\^\&\*\(\)_+\=\{\}\[-\]\|\\\;\'\",.\<\>\?:
 
 and it works fine in Terminal.
 
@@ -443,6 +443,12 @@ ReplaceSpecialCharsWithBackslashEscapes(CFMutableStringRef inStrRef)
 		return;
 
   	//replace spaces in path with backslash + space
+	//'#' begins a comment at the start of a word: the rest of the line is dropped, and after a
+	//line break in the value the next line ran as a command. '~' at the start of a word names a
+	//home folder ("~root"). zsh, usually the shell in Terminal, replaces "=ls" with the path of ls,
+	//and '^' at the start of a typed line (after a line break in the value) repeats the previous
+	//command with a change: "^old^;id^" ran "id". All four are escaped wherever they stand; a
+	//backslash before them is harmless inside a word.
   	CFIndex	idx = ::CFStringGetLength(inStrRef) - 1;
   	UniChar currChar = 0;
 	while(idx >= 0)
@@ -452,7 +458,8 @@ ReplaceSpecialCharsWithBackslashEscapes(CFMutableStringRef inStrRef)
  			(currChar == '$') || (currChar == '\'') || (currChar == '\"') || (currChar == '!') || (currChar == '&') ||
  			(currChar == '(') || (currChar == ')') || (currChar == '{') || (currChar == '}') || (currChar == '[') ||
  			(currChar == ']') || (currChar == '|') || (currChar == ';') || (currChar == '<') || (currChar == '>') ||
- 			(currChar == '`') || (currChar == 0x0A) || (currChar == 0x0D) )
+ 			(currChar == '`') || (currChar == 0x0A) || (currChar == 0x0D) ||
+ 			(currChar == '#') || (currChar == '~') || (currChar == '=') || (currChar == '^') )
  		{
 	 		::CFStringInsert( inStrRef, idx, CFSTR("\\") );
 		}
@@ -672,7 +679,8 @@ CreateStringFromCFURLArray(CFArrayRef inURLArray, CFURLToStringProc inProc,
     for(CFIndex i = 0; i < count; i++)
     {
         CFURLRef url = (CFURLRef)CFArrayGetValueAtIndex(inURLArray, i);
-        CFObj<CFStringRef> str( inProc(url, escSpecialCharsMode) );
+        // not escaped here: CreateCombinedString escapes each string, and twice would change the value
+        CFObj<CFStringRef> str( inProc(url, kEscapeNone) );
         if(str != nullptr)
             CFArrayAppendValue(stringArray, str);
     }
