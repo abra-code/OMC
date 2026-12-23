@@ -102,7 +102,7 @@ MyApplet.app/
 ## Windows, menus and dialogs
 
 - **ActionUI JSON windows** look and behave like GNOME windows. The ActionUI JSON Guide marks the elements and properties that differ or are absent on Linux; SF Symbols names are drawn with matching Material Symbols. The Chat window is not available on Linux.
-- **Menus:** the applet's menu is in each window's header bar: New, Open, Open Recent, the items of the applet's `MainMenu.json` (its Commands menu among them), Add to Desktop or Remove from Desktop, About, Quit. There is no menu bar status item and no Dock menu. Ctrl takes the place of Command in shortcuts.
+- **Menus:** the applet's menu is in each window's header bar: New, Open, Open Recent, the items of the applet's `MainMenu.json`, or of `MainMenu-linux.json` when the applet has one (its Commands menu among them), Add to Desktop or Remove from Desktop, About, Quit. There is no menu bar status item and no Dock menu. Ctrl takes the place of Command in shortcuts.
 - **Alerts** are libadwaita dialogs: Enter is the default button, Escape the cancel button.
 - **Open and save panels** are the desktop's file chooser. A save panel adds no extension to the name, and a choice of files and folders returns files only.
 - **Application events:** `app.will.launch`, `app.did.launch` and `app.will.terminate` arrive as on macOS; `app.did.activate` and `app.did.deactivate` do not.

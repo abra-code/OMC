@@ -147,6 +147,23 @@ Prefer item ids for single items: a group placement like `newItem` removes the
 whole New/Open group (New *and* Open), per SwiftUI's behavior. The full id list
 is in [ActionUI-MenuBar-JSON-Guide.md](ActionUI-MenuBar-JSON-Guide.md).
 
+## A different menu on Linux (`MainMenu-linux.json`)
+
+On Linux the same `MainMenu.json` fills the menu in each window's header bar. When
+the two systems need different items, for example because a command uses a tool that
+only macOS has, put a **`MainMenu-linux.json`** beside `MainMenu.json` in
+`Base.lproj/`:
+
+- Linux reads `MainMenu-linux.json` **instead of** `MainMenu.json`. The two are not
+  merged, so list every item the Linux menu needs, not only the ones that differ.
+- macOS reads `MainMenu.json` and ignores the Linux file.
+- Nothing is renamed or removed when the applet is built: both files stay in the
+  bundle, and the system's own resource lookup picks one when the applet starts.
+
+Without the Linux file, Linux uses `MainMenu.json`. Use a separate file rather than
+keys with a platform suffix such as `"title:linux"`: those work in window files, but
+the macOS menu bar does not read them.
+
 ## Open Recent
 
 The Command Engine adds and maintains the **File ▸ Open Recent** submenu itself — the standard
