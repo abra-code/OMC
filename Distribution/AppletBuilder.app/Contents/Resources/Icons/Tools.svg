@@ -13,11 +13,27 @@
       <stop offset="0" stop-color="#565656" />
       <stop offset="1" stop-color="#212121" />
     </linearGradient>
+    <linearGradient id="fade-1-paint" gradientUnits="userSpaceOnUse" x1="0" y1="131.587777" x2="0" y2="896">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="1" />
+      <stop offset="0.1" stop-color="#ffffff" stop-opacity="0.99275" />
+      <stop offset="0.2" stop-color="#ffffff" stop-opacity="0.972" />
+      <stop offset="0.3" stop-color="#ffffff" stop-opacity="0.93925" />
+      <stop offset="0.4" stop-color="#ffffff" stop-opacity="0.896" />
+      <stop offset="0.5" stop-color="#ffffff" stop-opacity="0.84375" />
+      <stop offset="0.6" stop-color="#ffffff" stop-opacity="0.784" />
+      <stop offset="0.7" stop-color="#ffffff" stop-opacity="0.71825" />
+      <stop offset="0.8" stop-color="#ffffff" stop-opacity="0.648" />
+      <stop offset="0.9" stop-color="#ffffff" stop-opacity="0.57475" />
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0.5" />
+    </linearGradient>
+    <mask id="fade-1" maskUnits="userSpaceOnUse" x="-64" y="-64" width="1152" height="1152">
+      <rect x="-64" y="-64" width="1152" height="1152" fill="url(#fade-1-paint)" />
+    </mask>
   </defs>
   <rect id="tile-side" x="40" y="56" width="944" height="944" rx="189" fill="url(#side-fill)" />
   <rect id="tile-face" x="40" y="24" width="944" height="944" rx="189" fill="url(#face-fill)" />
   <g id="layers" transform="translate(40, 24) scale(0.921875)">
-    <g id="group-1">
+    <g id="group-1" mask="url(#fade-1)" opacity="0.999">
       <g id="layer-1" transform="translate(128, 128)">
         <path d="M 757.23 703.40 L 703.40 757.23 Q 692.64 768.00 676.49 768.00 Q 660.34 768.00 649.57 757.23 L 193.79 303.25 Q 175.85 308.64 156.11 308.64 Q 118.43 308.64 86.13 291.59 Q 53.83 274.54 32.30 244.93 Q 10.77 215.33 5.38 178.54 Q 0.00 141.76 10.77 105.87 L 109.46 202.77 L 202.77 109.46 L 105.87 10.77 Q 141.76 0.00 178.54 5.38 Q 215.33 10.77 244.93 32.30 Q 274.54 53.83 291.59 86.13 Q 308.64 118.43 308.64 156.11 Q 308.64 175.85 303.25 193.79 L 757.23 649.57 Q 768.00 660.34 768.00 676.49 Q 768.00 692.64 757.23 703.40 Z M 14.36 649.57 Q 3.59 660.34 3.59 676.49 Q 3.59 692.64 14.36 703.40 L 68.19 757.23 Q 78.95 768.00 95.10 768.00 Q 111.25 768.00 122.02 757.23 L 331.96 549.08 L 224.30 439.63 Z M 692.64 3.59 L 538.32 78.95 L 538.32 156.11 L 455.78 238.65 L 532.93 315.81 L 615.48 233.27 L 692.64 233.27 L 768.00 78.95 Z" fill="url(#layer-1-gradient-1)" />
       </g>

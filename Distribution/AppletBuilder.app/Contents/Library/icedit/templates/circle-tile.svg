@@ -33,7 +33,7 @@
   of diameter 768 at the artboard's center (radius 384 around (512, 512)), which is the inscribed
   circle of rounded-tile.svg's 768 x 768 safe area.
 
-  Keep the result to SVG 1.2 Tiny plus plain groups, so every Linux desktop draws it (see
+  Keep the result to SVG 1.2 Tiny plus plain groups, and the masks icedit adds, so every Linux desktop draws it (see
   rounded-tile.svg for why: KDE Plasma draws app icons with Qt's SVG renderer, which draws no nested
   <svg> element and no <clipPath>). So:
   - Do not paste a layer SVG in as a nested <svg>. Put its contents in a group whose transform does

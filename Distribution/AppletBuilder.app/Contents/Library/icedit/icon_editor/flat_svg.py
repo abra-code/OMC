@@ -14,9 +14,11 @@ The background is a template from templates/, filled by its ids "face-fill", "si
 - A bitmap layer is as large as its pixels, one point each, turned as its Exif data says. A fill
   keeps only its transparency; a gradient runs across all of its pixels, clear ones included.
 - What lies outside a layer's own canvas, or outside the tile, is cut off.
+- A group with a glass layer fades toward its bottom, by its "translucency". See Translucency below.
 
 The result keeps to SVG 1.2 Tiny and plain groups, which every Linux desktop draws: no nested <svg>,
-no clipPath, no style sheets and no links. Glass, shadow, blur and translucency are the look of
+no clipPath, no style sheets and no links. The one exception is the <mask> of a group that fades. A
+reader that does not know masks draws that group solid. Glass, shadow and blur are the look of
 Apple's systems and are not drawn. Blend modes are drawn as normal and reported.
 """
 
@@ -48,6 +50,14 @@ AUTOMATIC_DARKER = 0.10
 LIGHT_COLOR = 0.54
 # An automatic side is this much darker than the bottom of the face.
 SIDE_DARKER = 0.45
+
+# Translucency, as Icon Composer draws it (measured with its ictool, the same in both its looks). The
+# group is drawn as a whole, then its opacity at a height is 1 - smoothstep(value * position). The
+# position goes from 0 to 1 over the height of the group's glass layers, as far as they are on the
+# artboard, and stays 0 above and 1 below. Without a glass layer nothing fades.
+DEFAULT_TRANSLUCENCY = 0.3  # of a group that does not say
+# The curve is drawn as this many straight pieces, which is within 0.008 of it.
+FADE_STEPS = 10
 
 Warn = Callable[[str], None]
 
@@ -110,6 +120,19 @@ def parse_position(value: Any) -> Tuple[float, float, float]:
     if scale is None or scale <= 0 or x is None or y is None:
         raise ValueError("its position is not understood")
     return (scale, x, y)
+
+
+def parse_translucency(value: Any) -> float:
+    """How far a group with that "translucency" fades, 0 to 1. ValueError when it is not one."""
+    if value is None:
+        return DEFAULT_TRANSLUCENCY
+    enabled = value.get("enabled") if isinstance(value, dict) else None
+    amount = _number(value.get("value")) if isinstance(value, dict) else None
+    if enabled is False:
+        return 0.0
+    if enabled is not True or amount is None:
+        raise ValueError("its translucency is not understood")
+    return min(max(amount, 0.0), 1.0)
 
 
 # Fills in icon.json's syntax
@@ -303,6 +326,8 @@ class LayerComposer:
         self.tile_edge = template.tile_edge()
         self.layer_count = 0
         self.layers_bytes = 0
+        # The top and bottom on the artboard of the glass layers drawn so far in the current group
+        self.glass_extent: Optional[Tuple[float, float]] = None
         # A layer is written into a group in the template's layers, a gradient into its defs
         self.layer_depth = _depth(template.root, template.layers) + 2
         self.gradient_depth = _depth(template.root, template.defs) + 1
@@ -338,6 +363,7 @@ class LayerComposer:
         if transform:
             element.set("transform", transform)
         self.set_opacity(element, group, name)
+        self.glass_extent = None
         for index, layer in reversed(list(enumerate(layers, 1))):
             if not isinstance(layer, dict):
                 self.warn(f"layer {index} of {name} is not understood, and is not drawn")
@@ -345,6 +371,7 @@ class LayerComposer:
                 self.draw_layer(layer, element, matrix)
         if len(element):
             self.template.layers.append(element)
+            self.set_fade(element, number, group, name, matrix)
             self.note_blend_mode(group, name)
 
     def draw_layer(self, layer: Dict[str, Any], parent: ET.Element, group_matrix: Matrix) -> None:
@@ -391,6 +418,7 @@ class LayerComposer:
                 items, canvas_paint = self.recolored(items, drawing, fill)
             except ValueError as error:
                 warn(f"it keeps its own colors: {plain_text(error)}")
+        bounds = artwork.Artwork(items, drawing.width, drawing.height).painted_bounds()
         edge = self.tile_edge
         back = geometry.inverse(on_artboard)
         if edge is not None and back is not None:
@@ -414,9 +442,55 @@ class LayerComposer:
             _written_size(gradient, self.gradient_depth) for gradient in defs[first_def:])
         if self.has_room(size, warn):
             self.layers_bytes += size
+            if bounds is not None and property_value(layer, "glass", self.macos) is not False:
+                self.add_glass(*(on_artboard[3] * y + on_artboard[5] for y in (bounds[1], bounds[3])))
         else:
             parent.remove(element)
             del defs[first_def:]
+
+    def add_glass(self, top: float, bottom: float) -> None:
+        """Notes the height a glass layer takes on the artboard."""
+        top, bottom = max(top, 0.0), min(bottom, ARTBOARD)
+        if top < bottom:
+            before = self.glass_extent or (top, bottom)
+            self.glass_extent = (min(before[0], top), max(before[1], bottom))
+
+    def set_fade(self, element: ET.Element, number: int, group: Dict[str, Any], name: str, matrix: Matrix) -> None:
+        """Lets the drawn group fade toward its bottom, by its translucency."""
+        try:
+            amount = parse_translucency(property_value(group, "translucency", self.macos))
+        except ValueError as error:
+            self.warn(f"{name}: {error}; it is drawn as if the group had none set")
+            amount = DEFAULT_TRANSLUCENCY
+        if amount <= 0 or self.glass_extent is None:
+            return
+        # A mask is placed in the coordinates of the element it is on, which has the group's matrix
+        scale, x, y = matrix[0], matrix[4], matrix[5]
+        top, bottom = ((edge - y) / scale for edge in self.glass_extent)
+        # The artboard, and some more for the smooth edge of a tile that ends with it
+        margin = ARTBOARD / 16
+        area = {key: geometry.number_text(value) for key, value in (
+            ("x", (-margin - x) / scale), ("y", (-margin - y) / scale),
+            ("width", (ARTBOARD + 2 * margin) / scale), ("height", (ARTBOARD + 2 * margin) / scale))}
+        identifier = f"fade-{number}"
+        defs = self.template.defs
+        gradient = ET.SubElement(defs, "linearGradient", {
+            "id": identifier + "-paint", "gradientUnits": "userSpaceOnUse",
+            "x1": "0", "y1": geometry.number_text(top), "x2": "0", "y2": geometry.number_text(bottom)})
+        for step in range(FADE_STEPS + 1):
+            position = amount * step / FADE_STEPS
+            opacity = 1 - position * position * (3 - 2 * position)
+            # White, so that a mask by lightness and one by opacity are the same
+            ET.SubElement(gradient, "stop", {
+                "offset": geometry.number_text(step / FADE_STEPS), "stop-color": "#ffffff",
+                "stop-opacity": geometry.number_text(opacity)})
+        mask = ET.SubElement(defs, "mask", {"id": identifier, "maskUnits": "userSpaceOnUse", **area})
+        ET.SubElement(mask, "rect", {**area, "fill": f"url(#{identifier}-paint)"})
+        element.set("mask", f"url(#{identifier})")
+        if "opacity" not in element.attrib:
+            # macOS masks each shape by itself, so that overlapping ones show, unless the group is see-through
+            element.set("opacity", "0.999")
+        self.layers_bytes += sum(_written_size(e, self.gradient_depth) for e in (gradient, mask))
 
     def recolored(self, items: List[artwork.Item], drawing: artwork.Artwork,
                   fill: Fill) -> Tuple[List[artwork.Item], Optional[artwork.Paint]]:

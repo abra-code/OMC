@@ -13,11 +13,27 @@
       <stop offset="0" stop-color="#ffffff" />
       <stop offset="1" stop-color="#e6e6e6" />
     </linearGradient>
+    <linearGradient id="fade-1-paint" gradientUnits="userSpaceOnUse" x1="0" y1="89.6" x2="0" y2="934.4">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="1" />
+      <stop offset="0.1" stop-color="#ffffff" stop-opacity="0.99275" />
+      <stop offset="0.2" stop-color="#ffffff" stop-opacity="0.972" />
+      <stop offset="0.3" stop-color="#ffffff" stop-opacity="0.93925" />
+      <stop offset="0.4" stop-color="#ffffff" stop-opacity="0.896" />
+      <stop offset="0.5" stop-color="#ffffff" stop-opacity="0.84375" />
+      <stop offset="0.6" stop-color="#ffffff" stop-opacity="0.784" />
+      <stop offset="0.7" stop-color="#ffffff" stop-opacity="0.71825" />
+      <stop offset="0.8" stop-color="#ffffff" stop-opacity="0.648" />
+      <stop offset="0.9" stop-color="#ffffff" stop-opacity="0.57475" />
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0.5" />
+    </linearGradient>
+    <mask id="fade-1" maskUnits="userSpaceOnUse" x="-64" y="-64" width="1152" height="1152">
+      <rect x="-64" y="-64" width="1152" height="1152" fill="url(#fade-1-paint)" />
+    </mask>
   </defs>
   <rect id="tile-side" x="40" y="56" width="944" height="944" rx="189" fill="url(#side-fill)" />
   <rect id="tile-face" x="40" y="24" width="944" height="944" rx="189" fill="url(#face-fill)" />
   <g id="layers" transform="translate(40, 24) scale(0.921875)">
-    <g id="group-1">
+    <g id="group-1" mask="url(#fade-1)" opacity="0.999">
       <g id="layer-1" transform="translate(89.6, 89.6) scale(1.1)">
         <path d="M 658.40 376.00 L 300.00 760.00 Q 296.80 764.00 292.00 766.00 Q 287.20 768.00 281.60 768.00 Q 271.20 768.00 263.60 760.40 Q 256.00 752.80 256.00 742.40 Q 256.00 740.80 256.00 739.60 Q 256.00 738.40 256.80 737.60 L 256.80 737.60 L 303.20 503.20 L 119.20 433.60 Q 112.00 430.40 107.20 424.00 Q 102.40 417.60 102.40 409.60 Q 102.40 404.80 104.40 400.00 Q 106.40 395.20 109.60 392.00 L 109.60 392.00 L 468.00 8.00 Q 471.20 4.00 476.00 2.00 Q 480.80 0.00 486.40 0.00 Q 496.80 0.00 504.40 7.60 Q 512.00 15.20 512.00 25.60 Q 512.00 26.40 512.00 28.00 Q 512.00 29.60 511.20 30.40 L 512.00 30.40 L 464.80 265.60 L 648.80 334.40 Q 656.00 337.60 660.80 344.00 Q 665.60 350.40 665.60 358.40 Q 665.60 363.20 663.60 368.00 Q 661.60 372.80 658.40 376.00 L 658.40 376.00 Z" fill="url(#layer-1-gradient-1)" />
       </g>

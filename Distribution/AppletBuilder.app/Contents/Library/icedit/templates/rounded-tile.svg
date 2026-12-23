@@ -22,7 +22,7 @@
   Put glyph layers in the "layers" group, which already maps the artboard onto the tile; the
   safe area for artwork is the artboard's middle 768 x 768.
 
-  Keep the result to SVG 1.2 Tiny plus plain groups, so every Linux desktop draws it. KDE Plasma
+  Keep the result to SVG 1.2 Tiny plus plain groups, and the masks icedit adds, so every Linux desktop draws it. KDE Plasma
   draws app icons (taskbar, launcher, Dolphin) with Qt's SVG renderer, which supports SVG 1.2 Tiny
   and, since Qt 6.7, a few SVG 1.1 extras (mask, symbol, marker, pattern, filter); through Qt 6.12
   it draws no nested <svg> element and no <clipPath>. GNOME and Xfce use librsvg, which draws

@@ -976,12 +976,17 @@ class IconEditor:
             )
         return None
 
-    def change_translucency(self, group: Union[int, str], translucency: float):
-        _validate_translucency(translucency)
+    def change_translucency(self, group: Union[int, str], translucency: Optional[float]):
+        """How far the group fades toward its bottom: 0 not at all, 1 until nothing is left. None turns
+        translucency off and keeps the value for later. A group without the key fades by 0.3."""
+        if translucency is not None:
+            _validate_translucency(translucency)
         target = self._get_group(group)
         if target is not None:
-            if translucency >= 1.0:
-                target.pop("translucency", None)
+            if translucency is None:
+                before = target.get("translucency")
+                kept = before.get("value") if isinstance(before, dict) else None
+                target["translucency"] = {"enabled": False, "value": 0.5 if kept is None else kept}
             else:
                 target["translucency"] = {"enabled": True, "value": translucency}
         self.save()

@@ -5,7 +5,7 @@ import json
 import logging
 import os
 import sys
-from icon_editor import IconEditor, resolve_color, validate_icon, generate_variants
+from icon_editor import IconEditor, __version__, resolve_color, validate_icon, generate_variants
 from icon_editor import linux_settings
 from icon_editor.core import APPLE_COLORS, CRAYONS_COLORS, WEB_COLORS
 
@@ -16,6 +16,16 @@ def parse_ref(value):
         return int(value)
     except ValueError:
         return value
+
+
+def parse_translucency(value):
+    """A number, or None for "off"."""
+    if value == "off":
+        return None
+    try:
+        return float(value)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"{value!r} is neither a number nor off") from None
 
 
 def print_warning(message):
@@ -81,6 +91,7 @@ def run_linux_command(args):
 
 def main():
     parser = argparse.ArgumentParser(description="icedit - Icon Composer Editor")
+    parser.add_argument("--version", action="version", version=__version__)
     subparsers = parser.add_subparsers(dest="command", help="Available commands")
 
     create_parser = subparsers.add_parser("create", help="Create a new icon")
@@ -159,7 +170,8 @@ def main():
     change_translucency_parser.add_argument("icon_path", help="Path to the icon")
     change_translucency_parser.add_argument("group", help="Group index (1-based) or name")
     change_translucency_parser.add_argument(
-        "translucency", type=float, help="Translucency (0.0-1.0)"
+        "translucency", type=parse_translucency,
+        help="How far the group fades toward its bottom, 0.0 (not at all) to 1.0, or \"off\""
     )
 
     set_glass_parser = subparsers.add_parser("set_glass", help="Set glass effect on layer")
