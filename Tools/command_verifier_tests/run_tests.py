@@ -841,6 +841,74 @@ def test_output_window_custom_type() -> None:
         check("#RRGGBB color accepted", "not a 6-digit hex" not in out, out.strip())
 
 
+def _escaping_plist(mode: str, execution_mode: str, command: list[str]) -> str:
+    parts = "".join(f"<string>{part}</string>" for part in command)
+    escaping = f"<key>ESCAPE_SPECIAL_CHARS</key><string>{mode}</string>" if mode else ""
+    return f"""<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>COMMAND_LIST</key><array>
+    <dict>
+      <key>NAME</key><string>MyApp</string>
+      <key>COMMAND_ID</key><string>myapp.open</string>
+      <key>EXECUTION_MODE</key><string>{execution_mode}</string>
+      <key>COMMAND</key><array>{parts}</array>
+      {escaping}
+    </dict>
+  </array>
+  <key>VERSION</key><integer>2</integer>
+</dict></plist>
+"""
+
+
+def test_shell_escaping() -> None:
+    """Outside data in inline shell text needs an escaping mode that is safe in a shell."""
+    print("Shell escaping:")
+    flagged = "in shell text can run commands"
+    with tempfile.TemporaryDirectory() as d:
+        def verify(name: str, mode: str, execution_mode: str, *command: str) -> tuple[int, str]:
+            path = Path(d) / f"{name}.plist"
+            path.write_text(_escaping_plist(mode, execution_mode, list(command)), encoding="utf-8")
+            return run(str(path))
+
+        # The three modes that leave shell characters alone, with a data word: a warning.
+        for mode in ("esc_with_percent", "esc_none", "esc_for_applescript"):
+            rc, out = verify(f"warn-{mode}", mode, "exe_shell_script", "/usr/bin/open https://example.com/?q=", "__OBJ_TEXT__")
+            check(f"{mode} with __OBJ_TEXT__ in shell text -> warning", rc == 2 and flagged in out and "__OBJ_TEXT__" in out,
+                  f"got {rc}: {out.strip()}")
+        rc, out = verify("percent-all-advice", "esc_with_percent", "exe_shell_script", "/usr/bin/open ", "__OBJ_TEXT__")
+        check("esc_with_percent advice names esc_with_percent_all", "'esc_with_percent_all'" in out, out.strip())
+
+        # Every shell mode with an inline COMMAND, and a word the list does not know.
+        for execution_mode in ("exe_system", "exe_terminal", "exe_shell_script_with_output_window"):
+            rc, out = verify(f"mode-{execution_mode}", "esc_none", execution_mode, "/bin/echo ", "__OBJ_NAME__")
+            check(f"esc_none in {execution_mode} -> warning", rc == 2 and flagged in out, f"got {rc}: {out.strip()}")
+            check(f"advice in {execution_mode} names the environment variable only where there is one",
+                  ("environment variable" in out) == (execution_mode != "exe_system"), out.strip())
+        rc, out = verify("view-value", "esc_none", "exe_shell_script", "/bin/echo ", "__ACTIONUI_VIEW_3_VALUE__")
+        check("a window value counts as outside data", rc == 2 and "__ACTIONUI_VIEW_3_VALUE__" in out, f"got {rc}: {out.strip()}")
+
+        # Safe modes, and the default, say nothing.
+        for mode in ("", "esc_with_backslash", "esc_with_percent_all", "esc_wrap_with_single_quotes_for_shell"):
+            rc, out = verify(f"safe-{mode or 'default'}", mode, "exe_shell_script", "/bin/echo ", "__OBJ_TEXT__")
+            check(f"{mode or 'the default escaping'} with __OBJ_TEXT__ -> no warning", rc == 0 and flagged not in out,
+                  f"got {rc}: {out.strip()}")
+
+        # No outside data: the applet's own values, an environment variable, plain text, a word
+        # inside a longer string (not substituted), and words never put in command text.
+        for name, command in (("own", ("/bin/ls ", "__MY_BUNDLE_PATH__", " ", "__OMC_SUPPORT_PATH__", " ", "__CURRENT_COMMAND_GUID__")),
+                              ("env", ("/bin/echo $OMC_OBJ_TEXT",)),
+                              ("plain", ("/bin/date",)),
+                              ("embedded", ("/bin/echo __OBJ_TEXT__",)),
+                              ("trigger", ("/bin/echo ", "__TRIGGER_URL__", "__ACTIONUI_TRIGGER_CONTEXT__"))):
+            rc, out = verify(f"quiet-{name}", "esc_none", "exe_shell_script", *command)
+            check(f"esc_none without outside data ({name}) -> no warning", flagged not in out, f"got {rc}: {out.strip()}")
+
+        # AppleScript text is not shell text.
+        rc, out = verify("applescript", "esc_for_applescript", "exe_applescript", "display dialog ", "__OBJ_TEXT__")
+        check("esc_for_applescript in exe_applescript -> no warning", flagged not in out, f"got {rc}: {out.strip()}")
+
+
 def main() -> int:
     if not VERIFIER.exists():
         print(f"verifier not found: {VERIFIER}", file=sys.stderr)
@@ -851,6 +919,7 @@ def main() -> int:
     test_url_invocable()
     test_input_menu()
     test_output_window_custom_type()
+    test_shell_escaping()
     print(f"\n{_passed} passed, {_failed} failed.")
     return 1 if _failed else 0
 

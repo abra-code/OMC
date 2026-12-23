@@ -40,6 +40,8 @@ INLINE_COMMAND_MODES = {
     "exe_system", "exe_applescript", "exe_applescript_with_output_window",
     "exe_terminal", "exe_iterm",
 }
+# Of those, the modes whose inline COMMAND text is run by a shell.
+SHELL_INLINE_MODES = INLINE_COMMAND_MODES - {"exe_applescript", "exe_applescript_with_output_window"}
 
 
 def effective_execution_mode(cmd: dict) -> str:

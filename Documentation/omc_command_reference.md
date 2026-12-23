@@ -1265,7 +1265,7 @@ Escapes inserted objects (paths/text) for safe execution. Applies only to inline
 
 | Key | Type | Default | Description & Best Practices | Example |
 |-----|------|---------|------------------------------|---------|
-| `ESCAPE_SPECIAL_CHARS` | String | `"esc_with_backslash"` | Options: `"esc_none"`, `"esc_with_backslash"` (backslash spaces/LF/CR), `"esc_with_percent"` (URL), `"esc_with_percent_all"` (full URL), `"esc_for_applescript"` (AS quotes), `"esc_wrap_with_single_quotes_for_shell"` (quoted shell). | `"esc_wrap_with_single_quotes_for_shell"` for complex paths. |
+| `ESCAPE_SPECIAL_CHARS` | String | `"esc_with_backslash"` | Options: `"esc_none"`, `"esc_with_backslash"` (backslash spaces/LF/CR), `"esc_with_percent"` (URL; not safe in shell text), `"esc_with_percent_all"` (full URL; safe in shell text), `"esc_for_applescript"` (AS quotes), `"esc_wrap_with_single_quotes_for_shell"` (quoted shell). | `"esc_wrap_with_single_quotes_for_shell"` for complex paths. |
 
 **Example** (Shell-quoted):
 ```json
@@ -1279,6 +1279,8 @@ Escapes inserted objects (paths/text) for safe execution. Applies only to inline
 ```
 
 **Notes**: `"esc_with_backslash"` default for inline paths/text objects. Avoid with quoted inserts. Use `"esc_for_applescript"` for AppleScript modes.
+
+**Shell text and outside data**: a special word such as `__OBJ_TEXT__`, `__OBJ_PATH__` or `__DLG_INPUT_TEXT__` carries text the applet did not write: a selection, a file name, what the user typed. In an inline `COMMAND` run by a shell, use `"esc_wrap_with_single_quotes_for_shell"` for such a value, and keep the word outside any quotes of your own (inside double quotes the added single quotes protect nothing). `"esc_with_percent_all"` is safe too, for a value placed inside a URL, such as a search term; it also encodes `:` and `/`, so it does not suit a whole URL. The default, `"esc_with_backslash"`, is meant for file paths; for free text such as a selection, use one of the two modes above. `"esc_with_percent"` leaves `$ ( ) ; & ' * !` as they are, `"esc_none"` changes nothing, and `"esc_for_applescript"` escapes for AppleScript only, so with any of these three a selection or file name holding `$(...)` runs a command. Better still, read the value from its environment variable (`"$OMC_OBJ_TEXT"`, in double quotes), which is never parsed as shell text; only `exe_system` does not receive these variables. AppletBuilder's verifier warns about the three modes when the command's shell text holds such a word.
 
 ---
 

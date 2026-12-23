@@ -22,11 +22,46 @@ from .errors import ValidationIssue
 from .schema_loader import SchemaLoader
 from .value_validator import validate_value, check_mutual_exclusion
 from .exec_modes import MODE_CLASSES as _MODE_CLASSES, MODE_CLASS_LABEL as _MODE_CLASS_LABEL, effective_execution_mode as _effective_execution_mode
+from .exec_modes import SHELL_INLINE_MODES as _SHELL_INLINE_MODES
 
 # Command keys accepted as comments / human metadata; the engine reads none of them.
 _COMMAND_ANNOTATION_KEYS = {"VERSION", "NOTES", "CATEGORIES"}
 
 _COND_IN_RE = re.compile(r"^(\w+)\s+in\s+\[(.*)\]$")
+
+# An inline special word, such as __OBJ_TEXT__ or __ACTIONUI_VIEW_3_VALUE__. The engine
+# substitutes a word only when it is a whole COMMAND array element (GetSpecialWordID),
+# so this is matched against the whole element.
+_SPECIAL_WORD_RE = re.compile(r"__[A-Z][A-Z0-9_]*__")
+
+# Special words whose value the applet or the system supplies: its own folders,
+# process and command identifiers. Every other special word carries data from
+# outside the applet (selected text, file names and paths, what the user typed or
+# chose in a dialog or window), and a word not listed here is taken for one of
+# those. The last two carry outside data too, but the engine never puts them in
+# command text (OnMyCommand::AppendTextToCommand), only in the environment.
+_OWN_VALUE_WORDS = {
+    "__MY_BUNDLE_PATH__", "__MY_HOST_BUNDLE_PATH__", "__MY_EXTERNAL_BUNDLE_PATH__",
+    "__OMC_RESOURCES_PATH__", "__OMC_SUPPORT_PATH__",
+    "__APP_BUNDLE_PATH__", "__APP_DATA_PATH__",
+    "__APP_PROCESS_ID__", "__FRONT_PROCESS_ID__",
+    "__CURRENT_COMMAND_GUID__", "__PARENT_COMMAND_GUID__", "__PARENT_DIALOG_GUID__", "__NIB_DLG_GUID__",
+    "__ACTIONUI_WINDOW_UUID__", "__ACTIONUI_TRIGGER_VIEW_ID__", "__ACTIONUI_TRIGGER_VIEW_PART_ID__",
+    "__ACTIONUI_REMOTE_ENDPOINT__",
+    "__ACTIONUI_TRIGGER_CONTEXT__", "__TRIGGER_URL__",
+}
+
+# ESCAPE_SPECIAL_CHARS values that do not make an inserted value safe in shell
+# text, with what each does and what to use in its place.
+_NOT_SHELL_SAFE_ESCAPING = {
+    "esc_with_percent": ("leaves $ ( ) ; & ' * ! as they are",
+                         "'esc_with_percent_all' for a value inside a URL, "
+                         "'esc_wrap_with_single_quotes_for_shell' for a whole URL"),
+    "esc_none": ("inserts the value as it is",
+                 "'esc_wrap_with_single_quotes_for_shell' with the word outside quotes"),
+    "esc_for_applescript": ("escapes for AppleScript text, not for a shell",
+                            "'esc_wrap_with_single_quotes_for_shell' with the word outside quotes"),
+}
 
 # Commands the engine refuses to run for a URL whatever URL_INVOCABLE says
 # (OnMyCommandCM::GetURLInvocationStatus). Matching is exact, as the engine's is.
@@ -236,7 +271,43 @@ class PlistValidator:
         issues += check_mutual_exclusion(cmd, schema.get("mutuallyExclusiveGroups", []), path)
         # conditional coherence rules (appliesWhen / requiredWhen)
         issues += self._check_conditionals(cmd, schema, path, dialog_name=None)
+        issues += self._check_shell_escaping(cmd, path)
         return issues
+
+    def _check_shell_escaping(self, cmd: dict, path: str) -> list[ValidationIssue]:
+        """
+        Warn when inline shell text takes outside data through an escaping mode that
+        does not neutralize it: selected text or a file name holding $(...) would then
+        run a command. AppleScript modes are left alone (the engine does not hand
+        their text to a shell), and so are words the applet itself supplies.
+        """
+        mode = cmd.get("ESCAPE_SPECIAL_CHARS")
+        if not isinstance(mode, str) or mode not in _NOT_SHELL_SAFE_ESCAPING:
+            return []
+        execution_mode = _effective_execution_mode(cmd)
+        if execution_mode not in _SHELL_INLINE_MODES:
+            return []
+        command = cmd.get("COMMAND")
+        if not isinstance(command, list):  # the engine ignores any other type
+            return []
+        words: list[str] = []
+        for part in command:
+            if not isinstance(part, str) or not _SPECIAL_WORD_RE.fullmatch(part):
+                continue
+            if part not in _OWN_VALUE_WORDS and part not in words:
+                words.append(part)
+        if not words:
+            return []
+        what, instead = _NOT_SHELL_SAFE_ESCAPING[mode]
+        shown = ", ".join(words[:3]) + (" and others" if len(words) > 3 else "")
+        # exe_system runs system(), which does not get the command's OMC_ variables.
+        from_environment = ("" if execution_mode == "exe_system"
+                            else ", or read the value from its OMC_ environment variable")
+        return [ValidationIssue(
+            "warning", f"{path}.ESCAPE_SPECIAL_CHARS",
+            f"'{mode}' {what}, so {shown} in shell text can run commands held in the value "
+            f"(for example $(...) in selected text or in a file name); use {instead}"
+            f"{from_environment}")]
 
     # ── Pass C — sub-dict dispatch ────────────────────────────────────────────
     def _validate_value_then_subdict(self, key: str, value, spec: dict, path: str) -> list[ValidationIssue]:
