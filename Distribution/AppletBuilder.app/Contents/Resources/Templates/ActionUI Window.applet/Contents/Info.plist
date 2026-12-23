@@ -50,11 +50,6 @@
 	<string>1.0</string>
 	<key>LSMinimumSystemVersion</key>
 	<string>14.6</string>
-	<key>NSAppTransportSecurity</key>
-	<dict>
-		<key>NSAllowsArbitraryLoadsInWebContent</key>
-		<true/>
-	</dict>
 	<key>NSAppleEventsUsageDescription</key>
 	<string>ActionUI Window sends AppleEvents to other apps to provide functionality unique to this applet.</string>
 	<key>NSPrincipalClass</key>

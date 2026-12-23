@@ -44,6 +44,9 @@ if [ -f "$plist" ]; then
             set_value "$GEN_HEADER_NAME_ID" "$(plist_read "$plist" CFBundleName)"
             set_value "$GEN_BUNDLE_ID_ID" "$(plist_read "$plist" CFBundleIdentifier)"
             set_value "$GEN_VERSION_ID" "$(plist_read "$plist" CFBundleVersion)"
+            if ab_on_macos; then
+                set_value "$GEN_WEB_HTTP_ID" "$(info_plist_web_http "$plist")"
+            fi
             icon_name=$(plist_read "$plist" CFBundleIconFile)
             icon_preview="$(applet_icon_preview "$project_path" "$icon_name")"
             if [ -n "$icon_preview" ]; then

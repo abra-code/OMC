@@ -69,6 +69,73 @@ plist_is_index() {
 # does. Each function stops at the first failed step and returns 1; plist_edit works on a copy,
 # so the original is never left half edited.
 
+# Whether the applet's web views may load plain http pages: "true" or "false". That is the App
+# Transport Security exception NSAllowsArbitraryLoadsInWebContent, which a new applet does not
+# have: its web views refuse plain http pages, which anyone on the network path can read and
+# rewrite (pages served by the same Mac still load).
+#   info_plist_web_http <file>
+info_plist_web_http() {
+    local allowed
+    allowed="$("$plister_tool" get value "$1" /NSAppTransportSecurity/NSAllowsArbitraryLoadsInWebContent 2> /dev/null)"
+    case "$allowed" in
+        true|1) echo "true" ;;
+        *) echo "false" ;;
+    esac
+}
+
+# Adds that exception ("true") or takes it out ("false"). Other transport security settings
+# the applet's author put beside it are kept; the dictionary goes only when it is left empty.
+#   info_plist_set_web_http <file> true|false
+info_plist_set_web_http() {
+    local file="$1"
+    local allow="$2"
+    local security="/NSAppTransportSecurity"
+    local security_type
+    security_type="$("$plister_tool" get type "$file" "$security" 2> /dev/null)"
+    local status
+    case "$allow" in
+        true)
+            if [ "$security_type" != "dict" ]; then
+                # Absent, or not a dictionary, which the system would not read either
+                "$plister_tool" insert NSAppTransportSecurity dict "$file" / > /dev/null
+                status=$?
+                if [ "$status" -ne 0 ]; then
+                    return 1
+                fi
+            fi
+            "$plister_tool" insert NSAllowsArbitraryLoadsInWebContent bool true "$file" "$security" > /dev/null
+            status=$?
+            if [ "$status" -ne 0 ]; then
+                return 1
+            fi
+            ;;
+        false)
+            if [ "$security_type" != "dict" ]; then
+                return 0
+            fi
+            "$plister_tool" remove "$file" "$security/NSAllowsArbitraryLoadsInWebContent" > /dev/null
+            status=$?
+            if [ "$status" -ne 0 ]; then
+                return 1
+            fi
+            local left
+            left="$("$plister_tool" get count "$file" "$security" 2> /dev/null)"
+            if [ "$left" = "0" ]; then
+                "$plister_tool" remove "$file" "$security" > /dev/null
+                status=$?
+                if [ "$status" -ne 0 ]; then
+                    return 1
+                fi
+            fi
+            ;;
+        *)
+            echo "plist_edit set_web_http: the value is true or false, not \"$allow\"" >&2
+            return 1
+            ;;
+    esac
+    return 0
+}
+
 # Sets top-level keys to strings, adding those that are not there
 #   info_plist_set_keys <file> <key> <value> [<key> <value> ...]
 info_plist_set_keys() {
@@ -302,7 +369,7 @@ plist_edit() {
 
     local info_edit
     case "$operation" in
-        set_keys|append_service|update_service|remove_service) info_edit="info_plist_$operation" ;;
+        set_keys|set_web_http|append_service|update_service|remove_service) info_edit="info_plist_$operation" ;;
         *) info_edit="" ;;
     esac
     if [ -n "$info_edit" ]; then

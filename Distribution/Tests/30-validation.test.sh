@@ -394,6 +394,20 @@ check "a key with no value is refused" "1" \
 check "and leaves the file as it was" "1.0" "$(info_value CFBundleVersion)"
 check "the Info.plist keeps its mode" "644" "$(/usr/bin/stat -f '%Lp' "$info_plist")"
 
+# The General pane's "Allow plain http pages in web views": one boolean in a dictionary of its own
+check "no transport security dictionary reads as not allowed" "false" \
+    "$(ab_call lib.plist.sh info_plist_web_http "$info_plist")"
+check "set_web_http true succeeds" "0" \
+    "$(ab_call_rc lib.plist.sh plist_edit "$info_plist" set_web_http true)"
+check "and reads as allowed" "true" "$(ab_call lib.plist.sh info_plist_web_http "$info_plist")"
+check "set_web_http false with nothing else there removes the dictionary" "0|" \
+    "$(ab_call_rc lib.plist.sh plist_edit "$info_plist" set_web_http false)|$("$AB_PLISTER" get type "$info_plist" /NSAppTransportSecurity 2>/dev/null)"
+check "false again, with no dictionary, is no error" "0" \
+    "$(ab_call_rc lib.plist.sh plist_edit "$info_plist" set_web_http false)"
+check "a value that is neither is refused" "1" \
+    "$(ab_call_rc lib.plist.sh plist_edit "$info_plist" set_web_http maybe)"
+check "and leaves the file as it was" "false" "$(ab_call lib.plist.sh info_plist_web_http "$info_plist")"
+
 # The pane's Input kind of each service (the picker shows it; a save is compared with it)
 check "the Input kinds: public.item, public.folder, a modern text type, NSStringPboardType" "files folders text text" \
     "$(ab_call lib.plist.sh info_plist_service_kind "$info_plist" 0) $(ab_call lib.plist.sh info_plist_service_kind "$info_plist" 1) $(ab_call lib.plist.sh info_plist_service_kind "$info_plist" 2) $(ab_call lib.plist.sh info_plist_service_kind "$info_plist" 3)"

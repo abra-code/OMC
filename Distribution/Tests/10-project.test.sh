@@ -269,6 +269,77 @@ esac
 check "at the URL scheme step"                "yes" "$create_said"
 check "and left nothing behind"               "" "$(/bin/ls -A "$create_dest")"
 
+section "19. a new applet's web views refuse plain http until the checkbox allows it"
+# The checkbox is the App Transport Security exception NSAllowsArbitraryLoadsInWebContent.
+# No template carries it, so no new applet does; an applet that had it keeps it.
+
+web_security() { "$AB_PLISTER" get "$1" "$2/Contents/Info.plist" "/NSAppTransportSecurity$3" 2>/dev/null; }
+
+for web_template in "$AB_TEMPLATES"/*.applet; do
+    check "the template ${web_template##*/} has no transport security exception" "" \
+        "$(web_security type "$web_template" "")"
+done
+
+ab_reset_state
+ui_reset
+web_applet="$(ab_make_project Pages "ActionUI Web")"
+ab_open_project "$web_applet"
+omc_run AppletBuilder.general.loaded
+check_status "general.loaded succeeded"          0
+check "the checkbox starts off"          "false" "$(ui_value $GEN_WEB_HTTP_ID)"
+
+ui_reset
+omc_fire AppletBuilder.general.webhttp.changed "$GEN_WEB_HTTP_ID" "true"
+check_status "webhttp.changed succeeded"         0
+check "the exception is written, as a boolean" "true bool" \
+    "$(web_security value "$web_applet" /NSAllowsArbitraryLoadsInWebContent) $(web_security type "$web_applet" /NSAllowsArbitraryLoadsInWebContent)"
+check "it said so" "Web views may load plain http pages" "$(ui_value $GEN_STATUS_ID)"
+check "the plist is still one the system reads" "0" \
+    "$(/usr/bin/plutil -lint "$web_applet/Contents/Info.plist" >/dev/null 2>&1; echo $?)"
+
+ui_reset
+omc_fire AppletBuilder.general.webhttp.changed "$GEN_WEB_HTTP_ID" "true"
+check "the same answer again changes nothing" "" "$(ui_value $GEN_STATUS_ID)"
+
+ui_reset
+omc_run AppletBuilder.general.loaded
+check "an applet that has the exception shows it" "true" "$(ui_value $GEN_WEB_HTTP_ID)"
+
+# A value that did not arrive is no answer: the exception stays
+ui_reset
+omc_fire AppletBuilder.general.webhttp.changed "$GEN_WEB_HTTP_ID" ""
+check "an empty value leaves the exception" "true" \
+    "$(web_security value "$web_applet" /NSAllowsArbitraryLoadsInWebContent)"
+
+# Another transport setting the author put beside it is kept, and its dictionary with it
+"$AB_PLISTER" insert NSAllowsLocalNetworking bool true "$web_applet/Contents/Info.plist" /NSAppTransportSecurity >/dev/null
+ui_reset
+omc_fire AppletBuilder.general.webhttp.changed "$GEN_WEB_HTTP_ID" "false"
+check_status "turning it off succeeded"          0
+check "the exception is gone"               ""   "$(web_security value "$web_applet" /NSAllowsArbitraryLoadsInWebContent)"
+check "the other setting stays"          "true"  "$(web_security value "$web_applet" /NSAllowsLocalNetworking)"
+check "it said so" "Web views refuse plain http pages" "$(ui_value $GEN_STATUS_ID)"
+
+"$AB_PLISTER" remove "$web_applet/Contents/Info.plist" /NSAppTransportSecurity/NSAllowsLocalNetworking >/dev/null
+omc_fire AppletBuilder.general.webhttp.changed "$GEN_WEB_HTTP_ID" "true"
+omc_fire AppletBuilder.general.webhttp.changed "$GEN_WEB_HTTP_ID" "false"
+check "left empty, the dictionary goes too"  ""  "$(web_security type "$web_applet" "")"
+
+# The window's own edit is not an outside change; one made before it still is, or a later Save
+# would write the pane's old values over it
+omc_run AppletBuilder.general.loaded
+omc_fire AppletBuilder.general.webhttp.changed "$GEN_WEB_HTTP_ID" "true"
+ui_reset
+omc_run AppletBuilder.project.activated
+check "the checkbox's own edit is not reported as an outside change" "" "$(ui_value $GEN_STATUS_ID)"
+
+"$AB_PLISTER" set string "2.5" "$web_applet/Contents/Info.plist" /CFBundleVersion >/dev/null
+omc_fire AppletBuilder.general.webhttp.changed "$GEN_WEB_HTTP_ID" "false"
+ui_reset
+omc_run AppletBuilder.project.activated
+check "an outside change made before the click is still picked up" "2.5" "$(ui_value $GEN_VERSION_ID)"
+check "with the checkbox as the file has it" "false" "$(ui_value $GEN_WEB_HTTP_ID)"
+
 section "cumulative: no handler wrote to a view id the window does not declare"
 check "no undeclared ids"    "" "$(ui_unknown_writes)"
 check "no table was clobbered" "" "$(ui_suspect_writes)"

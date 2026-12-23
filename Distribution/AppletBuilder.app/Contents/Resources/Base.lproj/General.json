@@ -137,6 +137,16 @@
                       }
                     }
                   ]
+                },
+                {
+                  "type:apple": "Toggle",
+                  "id": 310,
+                  "properties": {
+                    "title": "Allow plain http pages in web views",
+                    "isOn": false,
+                    "help": "Off: the applet's web views load https pages, local files and pages served by this Mac (localhost). On: they also load plain http pages from anywhere, which anyone on the network path can read and change.",
+                    "actionID": "AppletBuilder.general.webhttp.changed"
+                  }
                 }
               ]
             },

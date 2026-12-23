@@ -27,6 +27,10 @@ if [ -n "$project_path" ] && [ -f "$project_path/Contents/Info.plist" ]; then
     set_value "$GEN_BUNDLE_ID_ID" "$(plist_read "$plist" CFBundleIdentifier)"
     set_value "$GEN_VERSION_ID" "$(plist_read "$plist" CFBundleVersion)"
     set_value "$GEN_MIN_OS_ID" "$(plist_read "$plist" LSMinimumSystemVersion)"
+    # The row is absent on Linux
+    if ab_on_macos; then
+        set_value "$GEN_WEB_HTTP_ID" "$(info_plist_web_http "$plist")"
+    fi
 
     # Set header icon
     icon_name=$(plist_read "$plist" CFBundleIconFile)

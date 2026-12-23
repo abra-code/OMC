@@ -121,6 +121,9 @@ GEN_VERSION_ID=305
 GEN_MIN_OS_ID=306
 # The Min macOS row, absent on Linux ("type:apple" in General.json)
 GEN_MIN_OS_ROW_ID=309
+# "Allow plain http pages in web views", absent on Linux like the Min macOS row: the setting
+# is macOS's App Transport Security, which Linux does not have
+GEN_WEB_HTTP_ID=310
 GEN_ICON_IMAGE_ID=307
 GEN_HEADER_NAME_ID=308
 GEN_STATUS_ID=320
