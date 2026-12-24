@@ -44,6 +44,9 @@ if [ -f "$plist" ]; then
             set_value "$GEN_HEADER_NAME_ID" "$(plist_read "$plist" CFBundleName)"
             set_value "$GEN_BUNDLE_ID_ID" "$(plist_read "$plist" CFBundleIdentifier)"
             set_value "$GEN_VERSION_ID" "$(plist_read "$plist" CFBundleVersion)"
+            # As general.loaded fills it: a later edit of another field must not leave the
+            # pane showing a minimum version the file no longer has
+            set_value "$GEN_MIN_OS_ID" "$(plist_read "$plist" LSMinimumSystemVersion)"
             if ab_on_macos; then
                 set_value "$GEN_WEB_HTTP_ID" "$(info_plist_web_http "$plist")"
             fi

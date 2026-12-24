@@ -340,6 +340,14 @@ omc_run AppletBuilder.project.activated
 check "an outside change made before the click is still picked up" "2.5" "$(ui_value $GEN_VERSION_ID)"
 check "with the checkbox as the file has it" "false" "$(ui_value $GEN_WEB_HTTP_ID)"
 
+# Every field of the pane follows an outside change, the minimum system version too
+omc_run AppletBuilder.general.loaded
+"$AB_PLISTER" set string "15.2" "$web_applet/Contents/Info.plist" /LSMinimumSystemVersion >/dev/null
+ui_reset
+omc_run AppletBuilder.project.activated
+check "the outside change is reported" "Reloaded (Info.plist changed externally)" "$(ui_value $GEN_STATUS_ID)"
+check "Min macOS follows the file" "15.2" "$(ui_value $GEN_MIN_OS_ID)"
+
 section "cumulative: no handler wrote to a view id the window does not declare"
 check "no undeclared ids"    "" "$(ui_unknown_writes)"
 check "no table was clobbered" "" "$(ui_suspect_writes)"
