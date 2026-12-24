@@ -244,6 +244,9 @@ BUILD_ENGINE_VERSION_ID=418
 BUILD_PYTHON_VERSION_ID=419
 # Linux's Add To Desktop / Remove From Desktop button, after Show ("type:linux" in BuildRun.json)
 BUILD_DESKTOP_BTN_ID=424
+# macOS only: the switch that trusts a downloaded applet, and the line under it
+BUILD_TRUST_ID=425
+BUILD_TRUST_NOTE_ID=426
 
 # ──────────────────────────────────────────────────────────────
 # State management (private pasteboards keyed by window UUID)
@@ -284,6 +287,9 @@ load_project_path() {
 # Open an applet in a project window once this handler ends (main.sh's way: the path waits on the
 # pending pasteboard for project.init)
 ab_open_project() { # <applet bundle>
+    # A downloaded applet is asked about once, before its window first opens
+    # ("Trust in a downloaded applet", below); whatever the answer, it opens
+    ab_trust_ask_once "$1"
     "$pasteboard_tool" "appletbuilder_pending_project" set "$1"
     "$next_cmd" "$cmd_guid" "AppletBuilder.project"
 }
@@ -719,7 +725,224 @@ ab_log_to_control() {
 
 AB_BUILDRUN_ACTIVE=0
 
+# The defaults domain holding AppletBuilder's own settings (lib.prefs.sh says why
+# a test can point it at a file)
+prefs_domain="${AB_PREFS_DOMAIN:-com.abracode.applet-builder}"
+
+# --------------------------------------------------------------
+# Trust in a downloaded applet
+# --------------------------------------------------------------
+#
+# Run, Test, Integration Test and Thin Python run the project's own scripts with
+# the user's rights. Build does not run them: it checks their syntax, and for an
+# applet with an embedded Python it starts that interpreter once to read its
+# version (update_python). But Build removes the quarantine extended attribute
+# (com.apple.quarantine) that makes macOS check an applet before its first launch,
+# signs the applet with the user's identity and registers it, so what it builds
+# starts unchecked. For an
+# applet the user wrote, that is the point of the tool, and nothing is asked. For
+# one that was downloaded, AppletBuilder asks once, before the project first
+# opens (ab_open_project), and until the answer is yes those five are off; the
+# applet opens either way, to be read and edited. The answer is kept in
+# AppletBuilder's settings for the applet at that path as that download, so a
+# later download put in its place is asked about again, and the Build & Run pane
+# has a switch that shows and changes it.
+#
+# The attribute is macOS's; on Linux nothing is downloaded in this sense, nothing is
+# asked, and the switch is not in the pane.
+
+# Prints the applet's quarantine attribute; returns 1 when it has none. The tests give a
+# stand-in for xattr in AB_XATTR_TOOL.
+applet_quarantine_attribute() { # <applet bundle>
+    if ! ab_on_macos; then
+        return 1
+    fi
+    local _ab_xattr="${AB_XATTR_TOOL:-/usr/bin/xattr}"
+    # Some tools unpack an archive with the attribute on the files and not on the folder, so
+    # the executable is looked at too: only a build replaces it. Not Info.plist
+    # or the scripts: a save writes those anew, which drops the attribute, and some
+    # editors put one of their own on what they save, which is not a download.
+    local _ab_item
+    local _ab_status
+    for _ab_item in "$1" "$1/Contents/MacOS"/*; do
+        "$_ab_xattr" -p com.apple.quarantine "$_ab_item" 2>/dev/null
+        _ab_status=$?
+        if [ "$_ab_status" -eq 0 ]; then
+            return 0
+        fi
+    done
+    return 1
+}
+
+applet_is_downloaded() { # <applet bundle>
+    applet_quarantine_attribute "$1" > /dev/null
+}
+
+# The settings key of an applet's answer: its path and its quarantine attribute, so the
+# answer is for that download at that place. As a digest, because a settings key
+# may not hold a "/". The attribute's value goes in without its first field, the flags, which
+# macOS changes when the applet is first launched.
+applet_trust_key() { # <applet bundle> [the bundle to read the attribute from, when it has moved]
+    local _ab_quarantine="$(applet_quarantine_attribute "${2:-$1}")"
+    local _ab_digest="$(printf '%s\n%s' "$1" "${_ab_quarantine#*;}" | /usr/bin/shasum -a 256 | /usr/bin/cut -d ' ' -f 1)"
+    printf 'AppletTrust:%s\n' "$_ab_digest"
+}
+
+# What the user answered for this applet: "trusted", "declined", or nothing yet
+applet_trust_answer() { # <applet bundle>
+    "$defaults_tool" read "$prefs_domain" "$(applet_trust_key "$1")" 2>/dev/null
+}
+
+applet_trust_record() { # <applet bundle> <trusted|declined>
+    "$defaults_tool" write "$prefs_domain" "$(applet_trust_key "$1")" "$2"
+}
+
+# A rename in AppletBuilder moves the applet to another path; its answer goes with it
+applet_trust_moved() { # <old path> <new path>
+    applet_is_downloaded "$2"
+    local _ab_downloaded=$?
+    if [ "$_ab_downloaded" -ne 0 ]; then
+        return 0
+    fi
+    # The old path is gone; its key is made with the attribute, which moved with the folder
+    local _ab_answer="$("$defaults_tool" read "$prefs_domain" "$(applet_trust_key "$1" "$2")" 2>/dev/null)"
+    if [ -n "$_ab_answer" ]; then
+        applet_trust_record "$2" "$_ab_answer"
+    fi
+}
+
+# Creating an applet removes the quarantine attribute from the copy. The clone of a
+# downloaded applet that is not trusted runs the same code, so it gets the attribute
+# back, and is asked about when it opens. Returns 1 when it could not be set.
+applet_trust_cloned() { # <source applet> <clone>
+    applet_runs_allowed "$1"
+    local _ab_allowed=$?
+    if [ "$_ab_allowed" -eq 0 ]; then
+        return 0
+    fi
+    "${AB_XATTR_TOOL:-/usr/bin/xattr}" -w com.apple.quarantine "$(applet_quarantine_attribute "$1")" "$2"
+}
+
+# True when the five actions (Build, Run, Test, Integration Test, Thin Python) may go ahead:
+# the applet was not downloaded, or the user trusts it
+applet_runs_allowed() { # <applet bundle>
+    applet_is_downloaded "$1"
+    local _ab_downloaded=$?
+    if [ "$_ab_downloaded" -ne 0 ]; then
+        return 0
+    fi
+    local _ab_answer="$(applet_trust_answer "$1")"
+    [ "$_ab_answer" = "trusted" ]
+}
+
+# Short: the line is as wide as the pane's first column, and is cut off past it
+AB_TRUST_OFF_TEXT="Downloaded: nothing of it runs until you trust it"
+
+# The switch and its line, as the applet stands. The switch is disabled in place,
+# with the reason, for an applet there is nothing to decide about.
+ab_trust_show() { # <applet bundle>
+    if ! ab_on_macos; then
+        return 0
+    fi
+    # No project yet (the pane can load before one is open): nothing to say
+    if [ -z "$1" ]; then
+        return 0
+    fi
+    applet_is_downloaded "$1"
+    local _ab_downloaded=$?
+    if [ "$_ab_downloaded" -ne 0 ]; then
+        set_value "$BUILD_TRUST_ID" true
+        set_enabled "$BUILD_TRUST_ID" false
+        set_value "$BUILD_TRUST_NOTE_ID" "Not a downloaded applet: nothing to decide"
+        return 0
+    fi
+    set_enabled "$BUILD_TRUST_ID" true
+    local _ab_answer="$(applet_trust_answer "$1")"
+    if [ "$_ab_answer" = "trusted" ]; then
+        set_value "$BUILD_TRUST_ID" true
+        set_value "$BUILD_TRUST_NOTE_ID" "Downloaded, trusted; Build removes the quarantine attribute"
+    else
+        set_value "$BUILD_TRUST_ID" false
+        set_value "$BUILD_TRUST_NOTE_ID" "$AB_TRUST_OFF_TEXT"
+    fi
+}
+
+# The pane as the applet stands, for when it loads: the switch, and the five
+# actions off when they may not run. Never switches them on - a run in another
+# handler may have them off - which ab_actions_enabled does when a run ends.
+ab_trust_apply() { # <applet bundle>
+    ab_trust_show "$1"
+    applet_runs_allowed "$1"
+    local _ab_allowed=$?
+    if [ "$_ab_allowed" -ne 0 ]; then
+        ab_action_controls false
+    fi
+}
+
+# For a handler that is about to run the project's code, or to build it: says why not and
+# returns 1 when the applet is not trusted. The buttons are off then, so this is
+# reached only by another route (a menu command, a shortcut).
+ab_trust_required() { # <applet bundle>
+    applet_runs_allowed "$1"
+    local _ab_allowed=$?
+    if [ "$_ab_allowed" -eq 0 ]; then
+        return 0
+    fi
+    set_value "$BUILD_LOG_ID" "Not done: this applet was downloaded and is not trusted. Switch on Trust This Downloaded Applet in Build & Run first."
+    ab_status_set "lock.fill" "orange" "Not trusted - nothing was done"
+    return 1
+}
+
+# Asks about a downloaded applet nobody has answered for yet; any other applet
+# opens without a question
+ab_trust_ask_once() { # <applet bundle>
+    applet_is_downloaded "$1"
+    local _ab_downloaded=$?
+    if [ "$_ab_downloaded" -ne 0 ]; then
+        return 0
+    fi
+    if [ -n "$(applet_trust_answer "$1")" ]; then
+        return 0
+    fi
+    ab_trust_ask "$1"
+}
+
+# The question. The default button is the one that runs nothing; a dialog that
+# is dismissed some other way records nothing, and the applet is asked about again.
+ab_trust_ask() { # <applet bundle>
+    local _ab_name="$(/usr/bin/basename "$1")"
+    "$OMC_OMC_SUPPORT_PATH/alert" --level caution \
+        --title "Trust \"$_ab_name\"?" \
+        --ok "Don't Trust" \
+        --cancel "Trust" \
+        "This applet was downloaded from the internet. Run, Test, Integration Test and Thin Python run its scripts with your rights. Build does not run them, but it removes the quarantine attribute that makes macOS check the applet, and signs it. Trust it only if you know where it came from. Without trust you can still read and edit it, and you can change your answer in Build & Run."
+    local _ab_choice=$?
+    case "$_ab_choice" in
+        0) applet_trust_record "$1" declined ;;
+        1) applet_trust_record "$1" trusted ;;
+    esac
+}
+
+# On when a run ends, off when one starts; never on for an applet that may not run
 ab_actions_enabled() { # <true|false>
+    local _ab_on="$1"
+    if [ "$1" = "true" ] || [ "$1" = "1" ]; then
+        local _ab_project="$(load_project_path)"
+        applet_runs_allowed "$_ab_project"
+        local _ab_allowed=$?
+        if [ "$_ab_allowed" -ne 0 ]; then
+            _ab_on=false
+        fi
+        # The switch comes back with the run's end, as the applet stands now
+        ab_trust_show "$_ab_project"
+    elif ab_on_macos; then
+        # Not changed during a run: switching it on would bring the buttons back mid-run
+        set_enabled "$BUILD_TRUST_ID" false
+    fi
+    ab_action_controls "$_ab_on"
+}
+
+ab_action_controls() { # <true|false>
     set_enabled "$BUILD_BUILD_BTN_ID" "$1"
     set_enabled "$BUILD_TEST_BTN_ID" "$1"
     set_enabled "$BUILD_RUN_BTN_ID" "$1"

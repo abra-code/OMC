@@ -47,5 +47,14 @@ applet_create_from_template \
 
 # ── Open the new applet for editing ──
 new_app_path="${dest_folder}/${applet_name}.app"
+# A clone of a downloaded applet the user has not trusted is asked about too (lib.common.sh)
+if [ -n "$is_clone" ]; then
+    applet_trust_cloned "${template_path%/}" "$new_app_path"
+    mark_status=$?
+    if [ "$mark_status" -ne 0 ]; then
+        ab_report "Created, not opened: the quarantine attribute of the original could not be put on ${applet_name}.app"
+        exit 1
+    fi
+fi
 "$dialog_tool" "$window_uuid" omc_window omc_terminate_cancel
 "$open_tool" -a "$OMC_APP_BUNDLE_PATH" "$new_app_path"

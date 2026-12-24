@@ -20,8 +20,8 @@ source "${OMC_APP_BUNDLE_PATH}/Contents/Resources/Scripts/lib.common.sh"
 # suite. A PATH is accepted in place of a domain, so the suite points
 # AB_PREFS_DOMAIN at a plist inside its per-file fake home: the same code runs,
 # against a file that dies with the test scratch. Nothing in production sets
-# it, so shipped behavior is unchanged.
-prefs_domain="${AB_PREFS_DOMAIN:-com.abracode.applet-builder}"
+# it, so shipped behavior is unchanged. Set in lib.common.sh, which keeps one
+# setting of its own there (the answer about a downloaded applet).
 
 get_bundle_id_prefix() {
     local prefix=$("$defaults_tool" read "$prefs_domain" BundleIDPrefix 2>/dev/null)

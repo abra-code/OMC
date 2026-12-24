@@ -73,6 +73,7 @@ if [ -n "$new_name" ] && [ "$new_name" != "$old_name" ]; then
     new_app_path="${parent_dir}/${new_name}.app"
     if [ ! -e "$new_app_path" ]; then
         /bin/mv "$project_path" "$new_app_path"
+        applet_trust_moved "$project_path" "$new_app_path"
         project_path="$new_app_path"
         save_project_path "$project_path"
     fi

@@ -685,6 +685,12 @@
       "NAME": "AppletBuilder"
     },
     {
+      "NOTES": "The Build & Run pane's Trust This Downloaded Applet switch (macOS): records the answer and turns the actions that run the applet's code, or build it, on or off",
+      "COMMAND_ID": "AppletBuilder.trust.changed",
+      "EXECUTION_MODE": "exe_script_file",
+      "NAME": "AppletBuilder"
+    },
+    {
       "COMMAND_ID": "AppletBuilder.run",
       "EXECUTION_MODE": "exe_script_file",
       "NAME": "AppletBuilder"

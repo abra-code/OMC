@@ -12,6 +12,13 @@ if [ -z "$project_path" ] || [ ! -d "$project_path" ]; then
     exit 1
 fi
 
+# A downloaded applet the user has not trusted is not run (lib.common.sh)
+ab_trust_required "$project_path"
+trust_status=$?
+if [ "$trust_status" -ne 0 ]; then
+    exit 1
+fi
+
 # Scrub all OMC_ env vars so the child applet launches without AppletBuilder's context
 for _omc_key in $(env | /usr/bin/grep '^OMC_' | /usr/bin/cut -d= -f1); do
     unset "$_omc_key"

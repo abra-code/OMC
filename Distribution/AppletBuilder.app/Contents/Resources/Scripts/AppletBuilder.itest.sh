@@ -62,6 +62,13 @@ if [ -z "$project_path" ] || [ ! -d "$project_path" ]; then
     exit 1
 fi
 
+# A downloaded applet the user has not trusted is not run (lib.common.sh)
+ab_trust_required "$project_path"
+trust_status=$?
+if [ "$trust_status" -ne 0 ]; then
+    exit 1
+fi
+
 app_name=$(/usr/bin/basename "$project_path")
 tests_dir=$(applet_tests_dir "$project_path")
 

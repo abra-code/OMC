@@ -23,8 +23,8 @@
 
 eval "$(/usr/bin/sed -n 's/^\([A-Z][A-Z0-9_]*_ID\)=\([0-9][0-9]*\)$/\1=\2/p' \
     "$ITEST_APP/Contents/Resources/Scripts/lib.common.sh")"
-check "the view ids imported from lib.common.sh" "10 302 303 305 308 501 502 512 601 602 623 624 408 418 410 420 309 310 339 340 341 421 422" \
-    "$TAB_VIEW_ID $GEN_NAME_ID $GEN_BUNDLE_ID_ID $GEN_VERSION_ID $GEN_HEADER_NAME_ID $CMD_TABLE_ID $CMD_DETAIL_ID $CMD_REMOVE_BTN_ID $SCRIPTS_TABLE_ID $SCRIPTS_DETAIL_ID $SCRIPTS_SAVE_BTN_ID $SCRIPTS_EDITED_LABEL_ID $BUILD_STATUS_ID $BUILD_ENGINE_VERSION_ID $BUILD_TEST_BTN_ID $BUILD_ITEST_BTN_ID $GEN_MIN_OS_ROW_ID $GEN_WEB_HTTP_ID $SVC_DIVIDER_ID $SVC_HEADER_ID $SVC_SPLIT_ID $BUILD_IDENTITY_ROW_ID $BUILD_THIN_ROW_ID"
+check "the view ids imported from lib.common.sh" "10 302 303 305 308 501 502 512 601 602 623 624 408 418 410 420 309 310 339 340 341 421 422 425 426" \
+    "$TAB_VIEW_ID $GEN_NAME_ID $GEN_BUNDLE_ID_ID $GEN_VERSION_ID $GEN_HEADER_NAME_ID $CMD_TABLE_ID $CMD_DETAIL_ID $CMD_REMOVE_BTN_ID $SCRIPTS_TABLE_ID $SCRIPTS_DETAIL_ID $SCRIPTS_SAVE_BTN_ID $SCRIPTS_EDITED_LABEL_ID $BUILD_STATUS_ID $BUILD_ENGINE_VERSION_ID $BUILD_TEST_BTN_ID $BUILD_ITEST_BTN_ID $GEN_MIN_OS_ROW_ID $GEN_WEB_HTTP_ID $SVC_DIVIDER_ID $SVC_HEADER_ID $SVC_SPLIT_ID $BUILD_IDENTITY_ROW_ID $BUILD_THIN_ROW_ID $BUILD_TRUST_ID $BUILD_TRUST_NOTE_ID"
 # The project window's tabs, in AppletBuilder.json order (the TabView's value is the 0-based index).
 COMMANDS_TAB=1
 SCRIPTS_TAB=2
@@ -211,6 +211,16 @@ check "Integration Test runs its handler" "AppletBuilder.itest" "$(itest_click "
 itest_wait_idle 120
 check "and finds no integration tests" "No integration tests beside Fixture.app" "$(itest_value "$window" "$BUILD_STATUS_ID")"
 check "the buttons are released afterwards" "false" "$(property "$window" "$BUILD_ITEST_BTN_ID" disabled)"
+# The switch that trusts a downloaded applet is macOS's (the quarantine attribute is). The fixture was
+# made here, not downloaded: nothing was asked when it opened, the switch is on and disabled, and
+# the line under it says why. A run's end shows the switch again, so this follows the two above.
+check "the trust switch and its line: $MACOS_ONLY_EXPECTED" "$MACOS_ONLY_EXPECTED $MACOS_ONLY_EXPECTED" \
+    "$(present_or_absent "$window" "$BUILD_TRUST_ID") $(present_or_absent "$window" "$BUILD_TRUST_NOTE_ID")"
+if [ "$MACOS_ONLY_EXPECTED" = "present" ]; then
+    check "an applet made here: the switch is on" "true" "$(itest_value "$window" "$BUILD_TRUST_ID")"
+    check "and disabled" "true" "$(property "$window" "$BUILD_TRUST_ID" disabled)"
+    check_contains "with the reason" "Not a downloaded applet" "$(itest_value "$window" "$BUILD_TRUST_NOTE_ID")"
+fi
 
 section "Closing the project window"
 # Listed first, or the absence check below passes when the bridge call fails (an empty list).
@@ -219,6 +229,64 @@ itest_close "$window" > /dev/null
 itest_wait_idle 60
 check "the window is gone" "" "$(itest_windows | /usr/bin/grep -x -- "$window")"
 check "the project itself is still there" "yes" "$([ -f "$FIXTURE/Contents/Info.plist" ] && printf yes || printf no)"
+
+section "macOS: a downloaded applet is asked about once, and nothing of it runs until it is trusted"
+# The quarantine attribute is real here (xattr on a copy of the fixture); the question is the run's
+# recording stand-in for the alert tool, and the answer goes to the run's own settings.
+case "${OSTYPE:-}" in
+    linux*) ;;
+    *)
+        DOWNLOADED="$ITEST_WORK/Downloaded.app"
+        /bin/cp -R "$FIXTURE" "$DOWNLOADED"
+        /usr/bin/xattr -w com.apple.quarantine "0081;00000000;Safari;" "$DOWNLOADED"
+        check "the copy carries the quarantine attribute" "0" "$?"
+        alerts_reset
+        alert_answers_reset
+        alert_answer 0    # Don't Trust, the default button
+        before="$(itest_windows)"
+        itest_run AppletBuilder --file "$DOWNLOADED" > /dev/null
+        itest_wait_idle 60
+        downloaded_window="$(itest_new_window "$before")"
+        check "the user was asked once" "1" "$(alerts_count)"
+        check "about a downloaded applet" "1" "$(alerts_mention 'downloaded from the internet')"
+        check "the project window opened all the same" "yes" "$([ -n "$downloaded_window" ] && printf yes || printf no)"
+        if [ -n "$downloaded_window" ]; then
+            wait_until 30 value_is_set "$downloaded_window" "$GEN_NAME_ID"
+            itest_wait_idle 60
+            show_tab "$downloaded_window" "$BUILD_RUN_TAB"
+            wait_until 30 value_is_set "$downloaded_window" "$BUILD_TRUST_NOTE_ID"
+            itest_wait_idle 60
+            check "Build, Run, Test and Integration Test are off" "true true true true" \
+                "$(property "$downloaded_window" "$BUILD_BUILD_BTN_ID" disabled) $(property "$downloaded_window" "$BUILD_RUN_BTN_ID" disabled) $(property "$downloaded_window" "$BUILD_TEST_BTN_ID" disabled) $(property "$downloaded_window" "$BUILD_ITEST_BTN_ID" disabled)"
+            check "the switch is off" "false" "$(itest_value "$downloaded_window" "$BUILD_TRUST_ID")"
+            check "and can be switched on" "false" "$(property "$downloaded_window" "$BUILD_TRUST_ID" disabled)"
+            check_contains "the line says why" "nothing of it runs until you trust it" "$(itest_value "$downloaded_window" "$BUILD_TRUST_NOTE_ID")"
+            # The switch, as a click on it: the value, then the Toggle's action
+            itest_set_value "$downloaded_window" "$BUILD_TRUST_ID" "true" > /dev/null
+            itest_call actionui.performAction "{\"window\": \"$downloaded_window\", \"viewID\": $BUILD_TRUST_ID, \"property\": \"actionID\"}" > /dev/null
+            itest_wait_idle 60
+            check "switched on: the four are back" "false false false false" \
+                "$(property "$downloaded_window" "$BUILD_BUILD_BTN_ID" disabled) $(property "$downloaded_window" "$BUILD_RUN_BTN_ID" disabled) $(property "$downloaded_window" "$BUILD_TEST_BTN_ID" disabled) $(property "$downloaded_window" "$BUILD_ITEST_BTN_ID" disabled)"
+            check_contains "and the line says so" "Downloaded, trusted" "$(itest_value "$downloaded_window" "$BUILD_TRUST_NOTE_ID")"
+            # Nothing was built or run: the attribute is where it was
+            /usr/bin/xattr -p com.apple.quarantine "$DOWNLOADED" > /dev/null 2>&1
+            check "the quarantine attribute is still on the applet" "0" "$?"
+            itest_close "$downloaded_window" > /dev/null
+            itest_wait_idle 60
+            # Opened again: the answer is remembered
+            alerts_reset
+            before="$(itest_windows)"
+            itest_run AppletBuilder --file "$DOWNLOADED" > /dev/null
+            itest_wait_idle 60
+            again_window="$(itest_new_window "$before")"
+            check "opened again, nothing is asked" "0" "$(alerts_count)"
+            if [ -n "$again_window" ]; then
+                itest_close "$again_window" > /dev/null
+                itest_wait_idle 60
+            fi
+        fi
+        ;;
+esac
 
 section "Linux: opening a project from outside hands it to the running AppletBuilder"
 # What a create, or a save that renames the applet, does: open -a <AppletBuilder.app> <project>
