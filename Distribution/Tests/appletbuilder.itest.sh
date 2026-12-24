@@ -23,8 +23,8 @@
 
 eval "$(/usr/bin/sed -n 's/^\([A-Z][A-Z0-9_]*_ID\)=\([0-9][0-9]*\)$/\1=\2/p' \
     "$ITEST_APP/Contents/Resources/Scripts/lib.common.sh")"
-check "the view ids imported from lib.common.sh" "10 302 303 305 308 501 502 512 601 602 623 624 408 418 410 420 309 339 340 341 421 422" \
-    "$TAB_VIEW_ID $GEN_NAME_ID $GEN_BUNDLE_ID_ID $GEN_VERSION_ID $GEN_HEADER_NAME_ID $CMD_TABLE_ID $CMD_DETAIL_ID $CMD_REMOVE_BTN_ID $SCRIPTS_TABLE_ID $SCRIPTS_DETAIL_ID $SCRIPTS_SAVE_BTN_ID $SCRIPTS_EDITED_LABEL_ID $BUILD_STATUS_ID $BUILD_ENGINE_VERSION_ID $BUILD_TEST_BTN_ID $BUILD_ITEST_BTN_ID $GEN_MIN_OS_ROW_ID $SVC_DIVIDER_ID $SVC_HEADER_ID $SVC_SPLIT_ID $BUILD_IDENTITY_ROW_ID $BUILD_THIN_ROW_ID"
+check "the view ids imported from lib.common.sh" "10 302 303 305 308 501 502 512 601 602 623 624 408 418 410 420 309 310 339 340 341 421 422" \
+    "$TAB_VIEW_ID $GEN_NAME_ID $GEN_BUNDLE_ID_ID $GEN_VERSION_ID $GEN_HEADER_NAME_ID $CMD_TABLE_ID $CMD_DETAIL_ID $CMD_REMOVE_BTN_ID $SCRIPTS_TABLE_ID $SCRIPTS_DETAIL_ID $SCRIPTS_SAVE_BTN_ID $SCRIPTS_EDITED_LABEL_ID $BUILD_STATUS_ID $BUILD_ENGINE_VERSION_ID $BUILD_TEST_BTN_ID $BUILD_ITEST_BTN_ID $GEN_MIN_OS_ROW_ID $GEN_WEB_HTTP_ID $SVC_DIVIDER_ID $SVC_HEADER_ID $SVC_SPLIT_ID $BUILD_IDENTITY_ROW_ID $BUILD_THIN_ROW_ID"
 # The project window's tabs, in AppletBuilder.json order (the TabView's value is the 0-based index).
 COMMANDS_TAB=1
 SCRIPTS_TAB=2
@@ -133,11 +133,13 @@ itest_wait_idle 60
 check "its name" "Fixture" "$(itest_value "$window" "$GEN_NAME_ID")"
 check "the header shows it too" "Fixture" "$(itest_value "$window" "$GEN_HEADER_NAME_ID")"
 check "its bundle identifier" "com.omc.applet.Fixture" "$(itest_value "$window" "$GEN_BUNDLE_ID_ID")"
-# What only macOS has is absent on Linux (owner's Q6): the Min macOS row.
+# What only macOS has is absent on Linux: the Min macOS row, and the switch that lets web
+# views load plain http pages (an Info.plist key of Apple's App Transport Security).
 # First a view of the same pane that is there on both, so "absent" means the element and not a
 # pane whose views the window does not list.
 check "the pane's views are listed (Name)" "present" "$(present_or_absent "$window" "$GEN_NAME_ID")"
 check "Min macOS:$MACOS_ONLY_EXPECTED" "$MACOS_ONLY_EXPECTED" "$(present_or_absent "$window" "$GEN_MIN_OS_ROW_ID")"
+check "the plain http switch:$MACOS_ONLY_EXPECTED" "$MACOS_ONLY_EXPECTED" "$(present_or_absent "$window" "$GEN_WEB_HTTP_ID")"
 # The Services area is on both since Linux has file manager services (the plug-ins in
 # Linux/FileManagerServices)
 check "the Services area: present" "present present present" \
@@ -195,7 +197,7 @@ section "Build & Run: the engine line, and the test buttons on a project without
 show_tab "$window" "$BUILD_RUN_TAB"
 wait_until 30 value_is_set "$window" "$BUILD_ENGINE_VERSION_ID"
 check "the pane loaded" "0" "$?"
-# Signing and thinning are macOS's (owner's Q3, Q4): their rows are absent on Linux (the engine
+# Signing and thinning are macOS's: their rows are absent on Linux (the engine
 # line is there on both, as above)
 check "the pane's views are listed (the engine line)" "present" "$(present_or_absent "$window" "$BUILD_ENGINE_VERSION_ID")"
 check "the Signing Identity and Thin rows: $MACOS_ONLY_EXPECTED" "$MACOS_ONLY_EXPECTED $MACOS_ONLY_EXPECTED" \
