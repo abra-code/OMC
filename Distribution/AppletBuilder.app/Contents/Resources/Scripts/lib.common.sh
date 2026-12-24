@@ -244,9 +244,7 @@ BUILD_ENGINE_VERSION_ID=418
 BUILD_PYTHON_VERSION_ID=419
 # Linux's Add To Desktop / Remove From Desktop button, after Show ("type:linux" in BuildRun.json)
 BUILD_DESKTOP_BTN_ID=424
-# macOS only: the switch that trusts a downloaded applet, and the line under it
-BUILD_TRUST_ID=425
-BUILD_TRUST_NOTE_ID=426
+BUILD_FORCE_UPDATE_ID=403
 
 # ──────────────────────────────────────────────────────────────
 # State management (private pasteboards keyed by window UUID)
@@ -267,6 +265,7 @@ PB_SCRIPTS_DIRTY="scripts_dirty_${window_uuid}"
 PB_CMD_DIRTY="cmd_dirty_${window_uuid}"
 PB_UIFILES_DIRTY="uifiles_dirty_${window_uuid}"
 PB_PLIST_HASH="plist_hash_${window_uuid}"
+PB_TRUST_OFFERED="trust_offered_${window_uuid}"
 
 pb_set() {
     "$pasteboard_tool" "$1" set "$2"
@@ -478,6 +477,7 @@ cleanup_state() {
     pb_set "$PB_CMD_DIRTY" ""
     pb_set "$PB_UIFILES_DIRTY" ""
     pb_set "$PB_PLIST_HASH" ""
+    pb_set "$PB_TRUST_OFFERED" ""
 }
 
 # Compute SHA-256 hash of a file (just the hash, no filename)
@@ -742,14 +742,16 @@ prefs_domain="${AB_PREFS_DOMAIN:-com.abracode.applet-builder}"
 # starts unchecked. For an
 # applet the user wrote, that is the point of the tool, and nothing is asked. For
 # one that was downloaded, AppletBuilder asks once, before the project first
-# opens (ab_open_project), and until the answer is yes those five are off; the
-# applet opens either way, to be read and edited. The answer is kept in
-# AppletBuilder's settings for the applet at that path as that download, so a
-# later download put in its place is asked about again, and the Build & Run pane
-# has a switch that shows and changes it.
+# opens (ab_open_project); the applet opens either way, to be read and edited.
+# Until it is trusted the four that run its code are off, and the Build button
+# reads Trust & Build: a click on it is the answer, and the build goes on. An
+# applet Apple notarized, unchanged since it was signed, has passed the check
+# macOS makes before a first launch, and is trusted without a question. The
+# answer is kept in AppletBuilder's settings for the applet at that path as that
+# download, so a later download put in its place is asked about again.
 #
-# The attribute is macOS's; on Linux nothing is downloaded in this sense, nothing is
-# asked, and the switch is not in the pane.
+# The attribute is macOS's; on Linux nothing is downloaded in this sense and
+# nothing is asked.
 
 # Prints the applet's quarantine attribute; returns 1 when it has none. The tests give a
 # stand-in for xattr in AB_XATTR_TOOL.
@@ -776,6 +778,15 @@ applet_quarantine_attribute() { # <applet bundle>
 
 applet_is_downloaded() { # <applet bundle>
     applet_quarantine_attribute "$1" > /dev/null
+}
+
+# True when the applet is signed, nothing in it has changed since, and Apple has
+# notarized it: what macOS itself requires before it launches a downloaded app.
+# Asks this Mac only (a ticket stapled to the applet, or one macOS already
+# holds), never the network; an applet it cannot vouch for is asked about. The
+# tests give a stand-in for codesign in AB_NOTARIZATION_TOOL.
+applet_is_notarized() { # <applet bundle>
+    "${AB_NOTARIZATION_TOOL:-/usr/bin/codesign}" --verify --deep --strict -R="notarized" "$1" > /dev/null 2>&1
 }
 
 # The settings key of an applet's answer: its path and its quarantine attribute, so the
@@ -823,8 +834,8 @@ applet_trust_cloned() { # <source applet> <clone>
     "${AB_XATTR_TOOL:-/usr/bin/xattr}" -w com.apple.quarantine "$(applet_quarantine_attribute "$1")" "$2"
 }
 
-# True when the five actions (Build, Run, Test, Integration Test, Thin Python) may go ahead:
-# the applet was not downloaded, or the user trusts it
+# True when the five actions (Build, Run, Test, Integration Test, Thin Python) may go ahead
+# unasked: the applet was not downloaded, or it is trusted
 applet_runs_allowed() { # <applet bundle>
     applet_is_downloaded "$1"
     local _ab_downloaded=$?
@@ -835,66 +846,99 @@ applet_runs_allowed() { # <applet bundle>
     [ "$_ab_answer" = "trusted" ]
 }
 
-# Short: the line is as wide as the pane's first column, and is cut off past it
-AB_TRUST_OFF_TEXT="Downloaded: nothing of it runs until you trust it"
+# The line under the buttons, for a downloaded applet that is not trusted
+AB_TRUST_OFF_TEXT="Downloaded, not trusted: Run and Test are off until you choose Trust & Build"
 
-# The switch and its line, as the applet stands. The switch is disabled in place,
-# with the reason, for an applet there is nothing to decide about.
-ab_trust_show() { # <applet bundle>
-    if ! ab_on_macos; then
+# The buttons as the applet stands, outside a run. Allowed: all on. A downloaded
+# applet that is not trusted: the four that run its code off, Build on, red and
+# reading Trust & Build, and the line under the buttons saying why. That the
+# button reads so is kept for the window (PB_TRUST_OFFERED), so the Build
+# handler knows the click was an answer.
+ab_trust_buttons() { # <applet bundle> <0 when its actions are allowed>
+    local _ab_offered="$(pb_get "$PB_TRUST_OFFERED")"
+    if [ "$2" -eq 0 ]; then
+        ab_action_controls true
+        if [ -n "$_ab_offered" ]; then
+            ab_trust_offer_end
+        fi
         return 0
     fi
+    ab_action_controls false
+    set_enabled "$BUILD_BUILD_BTN_ID" true
+    "$dialog_tool" "$window_uuid" "$BUILD_BUILD_BTN_ID" omc_set_property "title" "Trust & Build"
+    "$dialog_tool" "$window_uuid" "$BUILD_BUILD_BTN_ID" omc_set_property "tint" "red"
+    pb_set "$PB_TRUST_OFFERED" "$1"
+    ab_status_set "lock.fill" "orange" "$AB_TRUST_OFF_TEXT"
+}
+
+# The Build button reads Build again, in the accent color every prominent button has
+ab_trust_offer_end() {
+    "$dialog_tool" "$window_uuid" "$BUILD_BUILD_BTN_ID" omc_set_property "title" "Build"
+    "$dialog_tool" "$window_uuid" "$BUILD_BUILD_BTN_ID" omc_set_property "tint" "accentColor"
+    pb_set "$PB_TRUST_OFFERED" ""
+}
+
+# The pane as the applet stands, for when it loads. Never switches the actions on
+# for an applet that may run - a run in another handler may have them off - which
+# ab_actions_enabled does when a run ends.
+ab_trust_apply() { # <applet bundle>
     # No project yet (the pane can load before one is open): nothing to say
     if [ -z "$1" ]; then
         return 0
     fi
-    applet_is_downloaded "$1"
-    local _ab_downloaded=$?
-    if [ "$_ab_downloaded" -ne 0 ]; then
-        set_value "$BUILD_TRUST_ID" true
-        set_enabled "$BUILD_TRUST_ID" false
-        set_value "$BUILD_TRUST_NOTE_ID" "Not a downloaded applet: nothing to decide"
-        return 0
-    fi
-    set_enabled "$BUILD_TRUST_ID" true
-    local _ab_answer="$(applet_trust_answer "$1")"
-    if [ "$_ab_answer" = "trusted" ]; then
-        set_value "$BUILD_TRUST_ID" true
-        set_value "$BUILD_TRUST_NOTE_ID" "Downloaded, trusted; Build removes the quarantine attribute"
-    else
-        set_value "$BUILD_TRUST_ID" false
-        set_value "$BUILD_TRUST_NOTE_ID" "$AB_TRUST_OFF_TEXT"
-    fi
-}
-
-# The pane as the applet stands, for when it loads: the switch, and the five
-# actions off when they may not run. Never switches them on - a run in another
-# handler may have them off - which ab_actions_enabled does when a run ends.
-ab_trust_apply() { # <applet bundle>
-    ab_trust_show "$1"
     applet_runs_allowed "$1"
     local _ab_allowed=$?
-    if [ "$_ab_allowed" -ne 0 ]; then
-        ab_action_controls false
+    if [ "$_ab_allowed" -eq 0 ]; then
+        return 0
     fi
+    ab_trust_buttons "$1" "$_ab_allowed"
+    # Force Update Binaries starts ticked, so the build that trusts the applet
+    # replaces the engine and the executable it came with by AppletBuilder's own.
+    # What else it brought (helper programs, an embedded Python) stays as it came.
+    set_value "$BUILD_FORCE_UPDATE_ID" true
 }
 
-# For a handler that is about to run the project's code, or to build it: says why not and
+# For the Build handler. For a downloaded applet that is not trusted the button
+# reads Trust & Build, and a click on it is the user's answer: it is recorded,
+# and the build goes on. A click that came while the button still read Build
+# (the applet was downloaded into place after the pane loaded) builds nothing:
+# the button changes, and the next click is the answer. Returns 1 then.
+ab_trust_by_build() { # <applet bundle>
+    applet_runs_allowed "$1"
+    local _ab_allowed=$?
+    if [ "$_ab_allowed" -eq 0 ]; then
+        return 0
+    fi
+    local _ab_offered="$(pb_get "$PB_TRUST_OFFERED")"
+    if [ "$_ab_offered" = "$1" ]; then
+        applet_trust_record "$1" trusted
+        ab_trust_offer_end
+        ab_log "Downloaded applet: trusted with Trust & Build"
+        return 0
+    fi
+    ab_trust_buttons "$1" "$_ab_allowed"
+    set_value "$BUILD_LOG_ID" "Not built: this applet was downloaded and is not trusted. Choose Trust & Build to trust it and build it."
+    return 1
+}
+
+# For a handler that is about to run the project's code: says why not and
 # returns 1 when the applet is not trusted. The buttons are off then, so this is
-# reached only by another route (a menu command, a shortcut).
+# reached only by another route.
 ab_trust_required() { # <applet bundle>
     applet_runs_allowed "$1"
     local _ab_allowed=$?
     if [ "$_ab_allowed" -eq 0 ]; then
         return 0
     fi
-    set_value "$BUILD_LOG_ID" "Not done: this applet was downloaded and is not trusted. Switch on Trust This Downloaded Applet in Build & Run first."
+    set_value "$BUILD_LOG_ID" "Not done: this applet was downloaded and is not trusted. Choose Trust & Build in Build & Run first."
     ab_status_set "lock.fill" "orange" "Not trusted - nothing was done"
     return 1
 }
 
 # Asks about a downloaded applet nobody has answered for yet; any other applet
-# opens without a question
+# opens without a question. A notarized one is trusted without asking: macOS has
+# checked it, and would launch it. Not with a Tests folder beside it: Test and
+# Integration Test run the scripts in there, which no signature covers.
 ab_trust_ask_once() { # <applet bundle>
     applet_is_downloaded "$1"
     local _ab_downloaded=$?
@@ -902,6 +946,16 @@ ab_trust_ask_once() { # <applet bundle>
         return 0
     fi
     if [ -n "$(applet_trust_answer "$1")" ]; then
+        return 0
+    fi
+    local _ab_tests="$(/usr/bin/dirname "$1")/Tests"
+    local _ab_notarized=1
+    if [ ! -e "$_ab_tests" ]; then
+        applet_is_notarized "$1"
+        _ab_notarized=$?
+    fi
+    if [ "$_ab_notarized" -eq 0 ]; then
+        applet_trust_record "$1" trusted
         return 0
     fi
     ab_trust_ask "$1"
@@ -915,7 +969,7 @@ ab_trust_ask() { # <applet bundle>
         --title "Trust \"$_ab_name\"?" \
         --ok "Don't Trust" \
         --cancel "Trust" \
-        "This applet was downloaded from the internet. Run, Test, Integration Test and Thin Python run its scripts with your rights. Build does not run them, but it removes the quarantine attribute that makes macOS check the applet, and signs it. Trust it only if you know where it came from. Without trust you can still read and edit it, and you can change your answer in Build & Run."
+        "This applet was downloaded from the internet. Run, Test, Integration Test and Thin Python run its scripts with your rights. Build does not run them, but it removes the quarantine attribute that makes macOS check the applet, and signs it. Trust it only if you know where it came from. Without trust you can still read and edit it, and trust it later with Trust & Build in Build & Run."
     local _ab_choice=$?
     case "$_ab_choice" in
         0) applet_trust_record "$1" declined ;;
@@ -923,23 +977,17 @@ ab_trust_ask() { # <applet bundle>
     esac
 }
 
-# On when a run ends, off when one starts; never on for an applet that may not run
+# On when a run ends, off when one starts; for a downloaded applet that is not
+# trusted, only Build comes on, as Trust & Build
 ab_actions_enabled() { # <true|false>
-    local _ab_on="$1"
-    if [ "$1" = "true" ] || [ "$1" = "1" ]; then
-        local _ab_project="$(load_project_path)"
-        applet_runs_allowed "$_ab_project"
-        local _ab_allowed=$?
-        if [ "$_ab_allowed" -ne 0 ]; then
-            _ab_on=false
-        fi
-        # The switch comes back with the run's end, as the applet stands now
-        ab_trust_show "$_ab_project"
-    elif ab_on_macos; then
-        # Not changed during a run: switching it on would bring the buttons back mid-run
-        set_enabled "$BUILD_TRUST_ID" false
+    if [ "$1" != "true" ] && [ "$1" != "1" ]; then
+        ab_action_controls false
+        return 0
     fi
-    ab_action_controls "$_ab_on"
+    local _ab_project="$(load_project_path)"
+    applet_runs_allowed "$_ab_project"
+    local _ab_allowed=$?
+    ab_trust_buttons "$_ab_project" "$_ab_allowed"
 }
 
 ab_action_controls() { # <true|false>

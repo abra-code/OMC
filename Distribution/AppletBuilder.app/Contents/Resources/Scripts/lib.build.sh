@@ -616,6 +616,12 @@ copy_executable() {
     fi
     /bin/cp -p "$(applet_executable_folder "$OMC_APP_BUNDLE_PATH")/$src_exe_name" \
                "$exe_folder/$dst_exe_name"
+    # The copy brings along the quarantine attribute of an AppletBuilder that was itself downloaded.
+    # Left there, a build that stops before signing would leave the applet looking like another
+    # download, not trusted (lib.common.sh, applet_quarantine_attribute).
+    if ab_on_macos; then
+        /usr/bin/xattr -d com.apple.quarantine "$exe_folder/$dst_exe_name" 2>/dev/null
+    fi
     ab_log "Executable updated: $dst_exe_name"
 }
 

@@ -13,7 +13,8 @@
 #   redirect (lib.prefs.sh). app.will.launch writes four editing settings there on every launch;
 #   they are the values AppletBuilder always writes.
 # - Build registers the applet it built with Launch Services (lsregister), and Run opens it
-#   through /usr/bin/open.
+#   through /usr/bin/open. Build is clicked once, as Trust & Build on a downloaded copy of the
+#   project (macOS), and that copy is taken off the Launch Services list again.
 # - Integration Test and Test are clicked only on a project with no Tests/ folder, so nothing is
 #   launched or run from inside the test.
 #
@@ -23,8 +24,8 @@
 
 eval "$(/usr/bin/sed -n 's/^\([A-Z][A-Z0-9_]*_ID\)=\([0-9][0-9]*\)$/\1=\2/p' \
     "$ITEST_APP/Contents/Resources/Scripts/lib.common.sh")"
-check "the view ids imported from lib.common.sh" "10 302 303 305 308 501 502 512 601 602 623 624 408 418 410 420 309 310 339 340 341 421 422 425 426" \
-    "$TAB_VIEW_ID $GEN_NAME_ID $GEN_BUNDLE_ID_ID $GEN_VERSION_ID $GEN_HEADER_NAME_ID $CMD_TABLE_ID $CMD_DETAIL_ID $CMD_REMOVE_BTN_ID $SCRIPTS_TABLE_ID $SCRIPTS_DETAIL_ID $SCRIPTS_SAVE_BTN_ID $SCRIPTS_EDITED_LABEL_ID $BUILD_STATUS_ID $BUILD_ENGINE_VERSION_ID $BUILD_TEST_BTN_ID $BUILD_ITEST_BTN_ID $GEN_MIN_OS_ROW_ID $GEN_WEB_HTTP_ID $SVC_DIVIDER_ID $SVC_HEADER_ID $SVC_SPLIT_ID $BUILD_IDENTITY_ROW_ID $BUILD_THIN_ROW_ID $BUILD_TRUST_ID $BUILD_TRUST_NOTE_ID"
+check "the view ids imported from lib.common.sh" "10 302 303 305 308 501 502 512 601 602 623 624 408 418 410 420 309 310 339 340 341 421 422 409 411 403" \
+    "$TAB_VIEW_ID $GEN_NAME_ID $GEN_BUNDLE_ID_ID $GEN_VERSION_ID $GEN_HEADER_NAME_ID $CMD_TABLE_ID $CMD_DETAIL_ID $CMD_REMOVE_BTN_ID $SCRIPTS_TABLE_ID $SCRIPTS_DETAIL_ID $SCRIPTS_SAVE_BTN_ID $SCRIPTS_EDITED_LABEL_ID $BUILD_STATUS_ID $BUILD_ENGINE_VERSION_ID $BUILD_TEST_BTN_ID $BUILD_ITEST_BTN_ID $GEN_MIN_OS_ROW_ID $GEN_WEB_HTTP_ID $SVC_DIVIDER_ID $SVC_HEADER_ID $SVC_SPLIT_ID $BUILD_IDENTITY_ROW_ID $BUILD_THIN_ROW_ID $BUILD_BUILD_BTN_ID $BUILD_RUN_BTN_ID $BUILD_FORCE_UPDATE_ID"
 # The project window's tabs, in AppletBuilder.json order (the TabView's value is the 0-based index).
 COMMANDS_TAB=1
 SCRIPTS_TAB=2
@@ -211,16 +212,9 @@ check "Integration Test runs its handler" "AppletBuilder.itest" "$(itest_click "
 itest_wait_idle 120
 check "and finds no integration tests" "No integration tests beside Fixture.app" "$(itest_value "$window" "$BUILD_STATUS_ID")"
 check "the buttons are released afterwards" "false" "$(property "$window" "$BUILD_ITEST_BTN_ID" disabled)"
-# The switch that trusts a downloaded applet is macOS's (the quarantine attribute is). The fixture was
-# made here, not downloaded: nothing was asked when it opened, the switch is on and disabled, and
-# the line under it says why. A run's end shows the switch again, so this follows the two above.
-check "the trust switch and its line: $MACOS_ONLY_EXPECTED" "$MACOS_ONLY_EXPECTED $MACOS_ONLY_EXPECTED" \
-    "$(present_or_absent "$window" "$BUILD_TRUST_ID") $(present_or_absent "$window" "$BUILD_TRUST_NOTE_ID")"
-if [ "$MACOS_ONLY_EXPECTED" = "present" ]; then
-    check "an applet made here: the switch is on" "true" "$(itest_value "$window" "$BUILD_TRUST_ID")"
-    check "and disabled" "true" "$(property "$window" "$BUILD_TRUST_ID" disabled)"
-    check_contains "with the reason" "Not a downloaded applet" "$(itest_value "$window" "$BUILD_TRUST_NOTE_ID")"
-fi
+# The fixture was made here, not downloaded: nothing was asked when it opened, and Build is Build.
+check "an applet made here: the Build button reads Build" "\"Build\"" "$(property "$window" "$BUILD_BUILD_BTN_ID" title)"
+check "and Force Update Binaries is off" "false" "$(itest_value "$window" "$BUILD_FORCE_UPDATE_ID")"
 
 section "Closing the project window"
 # Listed first, or the absence check below passes when the bridge call fails (an empty list).
@@ -230,14 +224,22 @@ itest_wait_idle 60
 check "the window is gone" "" "$(itest_windows | /usr/bin/grep -x -- "$window")"
 check "the project itself is still there" "yes" "$([ -f "$FIXTURE/Contents/Info.plist" ] && printf yes || printf no)"
 
-section "macOS: a downloaded applet is asked about once, and nothing of it runs until it is trusted"
+section "macOS: a downloaded applet is asked about once, and Trust & Build is the answer"
 # The quarantine attribute is real here (xattr on a copy of the fixture); the question is the run's
-# recording stand-in for the alert tool, and the answer goes to the run's own settings.
+# recording stand-in for the alert tool, and the answer goes to the run's own settings. The copy is
+# not signed, so nothing vouches for it and it is asked about.
 case "${OSTYPE:-}" in
     linux*) ;;
     *)
         DOWNLOADED="$ITEST_WORK/Downloaded.app"
         /bin/cp -R "$FIXTURE" "$DOWNLOADED"
+        # An engine of the current version with a file of its own: a build keeps it, unless Force
+        # Update Binaries is ticked
+        engine="$DOWNLOADED/Contents/Frameworks/Command.framework"
+        /bin/mkdir -p "$DOWNLOADED/Contents/Frameworks"
+        /bin/cp -R "$ITEST_APP/Contents/Frameworks/Command.framework" "$engine"
+        : > "$engine/came-with-the-applet"
+        check "the copy has an engine it came with" "yes" "$([ -f "$engine/came-with-the-applet" ] && printf yes || printf no)"
         /usr/bin/xattr -w com.apple.quarantine "0081;00000000;Safari;" "$DOWNLOADED"
         check "the copy carries the quarantine attribute" "0" "$?"
         alerts_reset
@@ -254,26 +256,34 @@ case "${OSTYPE:-}" in
             wait_until 30 value_is_set "$downloaded_window" "$GEN_NAME_ID"
             itest_wait_idle 60
             show_tab "$downloaded_window" "$BUILD_RUN_TAB"
-            wait_until 30 value_is_set "$downloaded_window" "$BUILD_TRUST_NOTE_ID"
+            wait_until 30 value_is_set "$downloaded_window" "$BUILD_STATUS_ID"
             itest_wait_idle 60
-            check "Build, Run, Test and Integration Test are off" "true true true true" \
-                "$(property "$downloaded_window" "$BUILD_BUILD_BTN_ID" disabled) $(property "$downloaded_window" "$BUILD_RUN_BTN_ID" disabled) $(property "$downloaded_window" "$BUILD_TEST_BTN_ID" disabled) $(property "$downloaded_window" "$BUILD_ITEST_BTN_ID" disabled)"
-            check "the switch is off" "false" "$(itest_value "$downloaded_window" "$BUILD_TRUST_ID")"
-            check "and can be switched on" "false" "$(property "$downloaded_window" "$BUILD_TRUST_ID" disabled)"
-            check_contains "the line says why" "nothing of it runs until you trust it" "$(itest_value "$downloaded_window" "$BUILD_TRUST_NOTE_ID")"
-            # The switch, as a click on it: the value, then the Toggle's action
-            itest_set_value "$downloaded_window" "$BUILD_TRUST_ID" "true" > /dev/null
-            itest_call actionui.performAction "{\"window\": \"$downloaded_window\", \"viewID\": $BUILD_TRUST_ID, \"property\": \"actionID\"}" > /dev/null
-            itest_wait_idle 60
-            check "switched on: the four are back" "false false false false" \
-                "$(property "$downloaded_window" "$BUILD_BUILD_BTN_ID" disabled) $(property "$downloaded_window" "$BUILD_RUN_BTN_ID" disabled) $(property "$downloaded_window" "$BUILD_TEST_BTN_ID" disabled) $(property "$downloaded_window" "$BUILD_ITEST_BTN_ID" disabled)"
-            check_contains "and the line says so" "Downloaded, trusted" "$(itest_value "$downloaded_window" "$BUILD_TRUST_NOTE_ID")"
+            check "Run, Test and Integration Test are off" "true true true" \
+                "$(property "$downloaded_window" "$BUILD_RUN_BTN_ID" disabled) $(property "$downloaded_window" "$BUILD_TEST_BTN_ID" disabled) $(property "$downloaded_window" "$BUILD_ITEST_BTN_ID" disabled)"
+            check "Build is on" "false" "$(property "$downloaded_window" "$BUILD_BUILD_BTN_ID" disabled)"
+            check "and reads Trust & Build" "\"Trust & Build\"" "$(property "$downloaded_window" "$BUILD_BUILD_BTN_ID" title)"
+            check "in red" "\"red\"" "$(property "$downloaded_window" "$BUILD_BUILD_BTN_ID" tint)"
+            check_contains "the line under the buttons says why" "Run and Test are off until you choose Trust & Build" "$(itest_value "$downloaded_window" "$BUILD_STATUS_ID")"
+            check "Force Update Binaries is ticked" "true" "$(itest_value "$downloaded_window" "$BUILD_FORCE_UPDATE_ID")"
             # Nothing was built or run: the attribute is where it was
             /usr/bin/xattr -p com.apple.quarantine "$DOWNLOADED" > /dev/null 2>&1
             check "the quarantine attribute is still on the applet" "0" "$?"
+
+            check "a click on Trust & Build runs the Build handler" "AppletBuilder.build" "$(itest_click "$downloaded_window" "$BUILD_BUILD_BTN_ID")"
+            itest_wait_idle 300
+            check_contains "the applet was built" "Build succeeded" "$(itest_value "$downloaded_window" "$BUILD_STATUS_ID")"
+            /usr/bin/xattr -p com.apple.quarantine "$DOWNLOADED" > /dev/null 2>&1
+            check "the build removed the quarantine attribute" "1" "$?"
+            check "the build replaced the engine the applet came with (Force Update Binaries)" "yes no" \
+                "$([ -d "$engine" ] && printf yes || printf no) $([ -e "$engine/came-with-the-applet" ] && printf yes || printf no)"
+            check "the button reads Build again" "\"Build\"" "$(property "$downloaded_window" "$BUILD_BUILD_BTN_ID" title)"
+            check "in the accent color" "\"accentColor\"" "$(property "$downloaded_window" "$BUILD_BUILD_BTN_ID" tint)"
+            check "Build, Run, Test and Integration Test are on" "false false false false" \
+                "$(property "$downloaded_window" "$BUILD_BUILD_BTN_ID" disabled) $(property "$downloaded_window" "$BUILD_RUN_BTN_ID" disabled) $(property "$downloaded_window" "$BUILD_TEST_BTN_ID" disabled) $(property "$downloaded_window" "$BUILD_ITEST_BTN_ID" disabled)"
+            check "nothing more was asked" "1" "$(alerts_count)"
             itest_close "$downloaded_window" > /dev/null
             itest_wait_idle 60
-            # Opened again: the answer is remembered
+            # Opened again: nothing is left to ask about
             alerts_reset
             before="$(itest_windows)"
             itest_run AppletBuilder --file "$DOWNLOADED" > /dev/null
@@ -284,6 +294,8 @@ case "${OSTYPE:-}" in
                 itest_close "$again_window" > /dev/null
                 itest_wait_idle 60
             fi
+            # The build registered the copy with Launch Services; it goes with the run
+            /System/Library/Frameworks/CoreServices.framework/Versions/Current/Frameworks/LaunchServices.framework/Versions/Current/Support/lsregister -u "$DOWNLOADED" > /dev/null 2>&1
         fi
         ;;
 esac

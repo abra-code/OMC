@@ -119,25 +119,6 @@
                                 "title": "Treat Validation Warnings As Errors",
                                 "isOn": false
                             }
-                        },
-                        {
-                            "type:apple": "Toggle",
-                            "id": 425,
-                            "properties": {
-                                "title": "Trust This Downloaded Applet",
-                                "isOn": true,
-                                "disabled": true,
-                                "actionID": "AppletBuilder.trust.changed"
-                            }
-                        },
-                        {
-                            "type:apple": "Text",
-                            "id": 426,
-                            "properties": {
-                                "text": "",
-                                "font": "caption",
-                                "foregroundStyle": "secondary"
-                            }
                         }
                     ]
                 },

@@ -156,7 +156,7 @@ _set=0
 for _k in $AB_STATE_KEYS; do
     [ "$(ab_pb_get "$_k")" = "leftover" ] && _set=$((_set + 1))
 done
-check "every key holds something before the sweep" "14" "$_set"
+check "every key holds something before the sweep" "15" "$_set"
 
 ab_call lib.common.sh cleanup_state
 

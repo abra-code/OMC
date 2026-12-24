@@ -70,8 +70,9 @@ if [ -z "$project_path" ] || [ ! -d "$project_path" ]; then
     exit 1
 fi
 
-# A downloaded applet the user has not trusted is not built (lib.common.sh)
-ab_trust_required "$project_path"
+# A downloaded applet the user has not trusted: the button reads Trust & Build,
+# and the click is the answer (lib.common.sh)
+ab_trust_by_build "$project_path"
 trust_status=$?
 if [ "$trust_status" -ne 0 ]; then
     exit 1
