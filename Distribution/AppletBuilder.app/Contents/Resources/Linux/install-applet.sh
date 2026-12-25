@@ -9,8 +9,10 @@
 # launching the applet itself"); where those packages are not installed it says so and stops.
 #
 #   --check       says what the applet needs and whether it is there, changing nothing:
-#                 - the libraries it loads by name and lists in its Info.plist
-#                   (CommandEngineLinuxRequires: sonames, such as libwebkitgtk-6.0.so.4 for web pages);
+#                 - the libraries and programs it declares in its Info.plist
+#                   (CommandAppletLinuxDependencies, see declared_dependencies below), such as
+#                   libwebkitgtk-6.0.so.4 for web pages. This script knows no applet's needs itself:
+#                   what is needed, what for, and the package that has it all come from there;
 #                 - the libraries its own programs link (ldd): the helpers it carries
 #                   (Contents/Helpers), programs and libraries in Contents/Resources and
 #                   Contents/Library (an embedded Python);
@@ -21,12 +23,13 @@
 #                   its file services, or that this desktop has none (missing, it counts as missing
 #                   only for an applet with file services);
 #                 - whether the applet's folder shows its icon in GNOME Files and Dolphin.
-#   --install-packages [--yes]
-#                 installs the distribution packages of the libraries the applet lists that are
-#                 missing, for the ones the script knows a package of (apt on Debian and Ubuntu,
-#                 refreshing its package lists first; dnf on Fedora), after the user agrees: asked
-#                 in a terminal, or --yes. As root directly, else with sudo in a terminal or pkexec
-#                 without one.
+#   --install-packages [--yes] [--no-optional]
+#                 installs the distribution packages of the declared libraries and programs that are
+#                 missing, where the applet names a package for this system (apt on Debian and
+#                 Ubuntu, refreshing its package lists first; dnf on Fedora), after showing them and
+#                 what each is for, and the user agrees: asked in a terminal, or --yes. As root
+#                 directly, else with sudo in a terminal or pkexec without one. --no-optional leaves
+#                 out what the applet works without.
 #   --register    adds this copy to the desktop's app list and lists its file services (the engine's
 #                 linux-app-entry.py and command-services.py, with the system's python3), gives the
 #                 applet's folder its icon in the file managers (update_folder_icon), then checks
@@ -40,11 +43,18 @@
 #                 no longer there: the engine registers this copy without asking), "other" (another
 #                 copy that is there owns it: nothing is done), "none" (not on the app list: the
 #                 engine asks), or "declined" (not on it, and the user answered Never).
-#   --plan [<soname>...]
+#   --dependencies <plister> <Info.plist>
+#                 prints what that Info.plist declares, one line each, read with that plister (on
+#                 macOS too), and what is wrong with the declaration on standard error, with status 1.
+#                 For make-applet-archive.sh and AppletBuilder's validation. A line is
+#                 "library|<soname>|<system>=<package> ...|required or optional|<reason>", or
+#                 "program|<path>|..." the same.
+#   --plan [<dependency line>...]
 #                 for install.sh, which runs it before the command-engine packages may be there
-#                 (it runs nothing of the bundle's), changing nothing: a line for each <soname> this
-#                 machine has not got, "library <soname> <package>", or "library <soname> -" when no
-#                 package is known for it here; then this desktop's file manager plug-in,
+#                 (it runs nothing of the bundle's), changing nothing: a line for each dependency
+#                 (as --dependencies prints it) this machine has not got, the required ones first,
+#                 "dependency|<library or program>|<package>|required or optional|<reason>", the
+#                 package "-" when the applet names none for this system; then this desktop's file manager plug-in,
 #                 "plugin installed|missing <package> <file manager>", or
 #                 "plugin none - <desktop>" when the desktop has no file manager with one.
 #   --decline     remembers the answer Never (do not ask again): the applet's setting CommandEngineDesktopPrompt =
@@ -56,22 +66,152 @@
 
 mode="$1"
 assume_yes=0
-plan_sonames=()
+want_optional=1
+plan_lines=()
 if [ "$1" = "--plan" ]; then
     shift
-    plan_sonames=("$@")
-elif [ $# -eq 2 ] && [ "$1" = "--install-packages" ] && [ "$2" = "--yes" ]; then
-    assume_yes=1
+    plan_lines=("$@")
+elif [ "$1" = "--install-packages" ]; then
+    shift
+    for argument in "$@"; do
+        case "$argument" in
+            --yes) assume_yes=1 ;;
+            --no-optional) want_optional=0 ;;
+            *) mode="" ;;
+        esac
+    done
+elif [ "$1" = "--dependencies" ]; then
+    if [ $# -ne 3 ]; then
+        mode=""
+    fi
 elif [ $# -ne 1 ]; then
     mode=""
 fi
 case "$mode" in
-    --check|--register|--unregister|--status|--decline|--install-packages|--plan) ;;
+    --check|--register|--unregister|--status|--decline|--install-packages|--dependencies|--plan) ;;
     *)
-        printf 'Usage: %s --check | --install-packages [--yes] | --register | --unregister | --status | --decline | --plan [<soname>...]\n' "$0" >&2
+        printf 'Usage: %s --check | --install-packages [--yes] [--no-optional] | --register | --unregister | --status | --decline | --dependencies <plister> <Info.plist> | --plan [<dependency line>...]\n' "$0" >&2
         exit 2
         ;;
 esac
+
+# Whether <name> is a plain package name. It goes into a command run as root, so nothing else apt or
+# dnf takes in its place gets through: an option, a path, a package file, a group (@), a version or
+# release (=, /), or a name ending in "-", which tells apt to remove the package.
+package_name_ok() { # <name>
+    local LC_ALL=C
+    case "$1" in
+        ""|[!0-9A-Za-z]*|*[!0-9A-Za-z._+-]*|*-|*.deb|*.rpm) return 1 ;;
+    esac
+    return 0
+}
+
+# What an applet declares it needs from a Linux system beyond the command-engine and Swift runtime
+# packages: the CommandAppletLinuxDependencies list in its Info.plist. Each item is a dictionary:
+#   library   the soname of a shared library (libarchive.so.13), or
+#   program   the full path of a program (/usr/bin/file); one of the two
+#   packages  a dictionary: the package that has it, by system. A system is an ID of /etc/os-release
+#             (debian, ubuntu, fedora); one also stands for the systems that name it in ID_LIKE
+#   reason    what the applet uses it for, shown to the user (may be left out)
+#   optional  true when the applet works without it (may be left out)
+# Prints a line for each good item (see --dependencies above). Returns 1, with the reasons on
+# standard error, when any item is not usable.
+declared_dependencies() { # <plister> <Info.plist>
+    local tool="$1"
+    local plist="$2"
+    local key="CommandAppletLinuxDependencies"
+    local list_type="$("$tool" get type "$plist" "/$key" 2>/dev/null)"
+    if [ -z "$list_type" ]; then
+        return 0
+    fi
+    if [ "$list_type" != "array" ]; then
+        printf '%s in the Info.plist is not a list\n' "$key" >&2
+        return 1
+    fi
+    local LC_ALL=C
+    local count="$("$tool" get count "$plist" "/$key" 2>/dev/null)"
+    case "$count" in
+        ""|*[!0-9]*) count=0 ;;
+    esac
+    local result=0
+    local index=0
+    while [ "$index" -lt "$count" ]; do
+        local item="/$key/$index"
+        index=$((index + 1))
+        local problem=""
+        local library="$("$tool" get value "$plist" "$item/library" 2>/dev/null)"
+        local program="$("$tool" get value "$plist" "$item/program" 2>/dev/null)"
+        local kind="library"
+        local name="$library"
+        if [ -n "$program" ]; then
+            kind="program"
+            name="$program"
+        fi
+        if [ -n "$library" ] && [ -n "$program" ]; then
+            problem="names both a library and a program"
+        elif [ -z "$name" ]; then
+            problem="names neither a library nor a program"
+        elif [ "$kind" = "library" ]; then
+            case "$name" in
+                [!0-9A-Za-z]*|*[!0-9A-Za-z._+-]*) problem="has a library that is not a soname such as libarchive.so.13: $name" ;;
+            esac
+        else
+            case "$name" in
+                [!/]*|*[!0-9A-Za-z._+/-]*) problem="has a program that is not a full path such as /usr/bin/file: $name" ;;
+            esac
+        fi
+
+        local packages=""
+        local packages_type="$("$tool" get type "$plist" "$item/packages" 2>/dev/null)"
+        if [ -n "$packages_type" ] && [ "$packages_type" != "dict" ]; then
+            problem="${problem:-has packages that are not a dictionary of system and package}"
+        elif [ "$packages_type" = "dict" ]; then
+            local systems="$("$tool" get keys "$plist" "$item/packages" 2>/dev/null)"
+            local system
+            while IFS= read -r system; do
+                if [ -z "$system" ]; then
+                    continue
+                fi
+                case "$system" in
+                    *[!0-9a-z._-]*)
+                        problem="${problem:-has packages for a system that is not an ID of /etc/os-release: $system}"
+                        continue
+                        ;;
+                esac
+                local package="$("$tool" get value "$plist" "$item/packages/$system" 2>/dev/null)"
+                package_name_ok "$package"
+                local package_status=$?
+                if [ "$package_status" -ne 0 ]; then
+                    problem="${problem:-has a package for $system that is not a plain package name: $package}"
+                    continue
+                fi
+                packages="${packages:+$packages }$system=$package"
+            done <<< "$systems"
+        fi
+
+        local need="required"
+        local optional="$("$tool" get value "$plist" "$item/optional" 2>/dev/null)"
+        case "$optional" in
+            true|1) need="optional" ;;
+        esac
+        # One line, with none of the separators or control characters
+        local reason="$("$tool" get value "$plist" "$item/reason" 2>/dev/null | /usr/bin/tr '\n\t|' '   ' | /usr/bin/tr -d '\000-\037\177')"
+        reason="${reason%"${reason##*[! ]}"}"
+
+        if [ -n "$problem" ]; then
+            printf '%s item %s %s\n' "$key" "$index" "$problem" >&2
+            result=1
+            continue
+        fi
+        printf '%s|%s|%s|%s|%s\n' "$kind" "$name" "$packages" "$need" "$reason"
+    done
+    return "$result"
+}
+
+if [ "$mode" = "--dependencies" ]; then
+    declared_dependencies "$2" "$3"
+    exit $?
+fi
 
 here="$(CDPATH= cd -P -- "$(/usr/bin/dirname -- "$0")" && pwd)"
 bundle="${here%/Contents/Linux}"
@@ -102,36 +242,56 @@ missing_linked_libraries() { # <ELF file>
 # then runs the install command whether or not the refresh worked (install.sh has the same)
 apt_refresh_then_run='/usr/bin/apt-get update || printf "%s\n" "Could not refresh the package lists (apt-get update): installing with the ones this machine has." >&2; exec "$@"'
 
-# The family of this distribution for package names and the package manager: "debian" (Debian,
-# Ubuntu and their derivatives), "fedora", or nothing (from /etc/os-release, ID and ID_LIKE)
-distribution_family() {
-    local ids=""
+# This system's names, the most exact first: its ID in /etc/os-release, then those in ID_LIKE
+system_ids() {
     if [ -f /etc/os-release ]; then
-        ids="$(/usr/bin/sed -n 's/^ID=//p; s/^ID_LIKE=//p' /etc/os-release | /usr/bin/tr -d '"' | /usr/bin/tr '\n' ' ')"
+        local own="$(/usr/bin/sed -n 's/^ID=//p' /etc/os-release | /usr/bin/tr -d "\"'")"
+        local like="$(/usr/bin/sed -n 's/^ID_LIKE=//p' /etc/os-release | /usr/bin/tr -d "\"'")"
+        printf '%s %s' "$own" "$like"
     fi
+}
+
+# The family of this distribution, for the package manager: "debian" (Debian, Ubuntu and their
+# derivatives), "fedora", or nothing
+distribution_family() {
+    local ids="$(system_ids)"
     case " $ids " in
         *" debian "*|*" ubuntu "*) printf 'debian' ;;
         *" fedora "*) printf 'fedora' ;;
     esac
 }
 
-# The package that has <soname> on this distribution, for the libraries Command Engine applets load by
-# name; empty for one it does not know
-library_package() { # <soname>
-    case "$(distribution_family)" in
-        debian)
-            case "$1" in
-                libwebkitgtk-6.0.so.4) printf 'libwebkitgtk-6.0-4' ;;
-                libshumate-1.0.so.1) printf 'libshumate-1.0-1' ;;
-            esac
-            ;;
-        fedora)
-            case "$1" in
-                libwebkitgtk-6.0.so.4) printf 'webkitgtk6.0' ;;
-                libshumate-1.0.so.1) printf 'libshumate' ;;
-            esac
-            ;;
-    esac
+# The package for this system in <packages> ("debian=libarchive13t64 fedora=libarchive"): the one for
+# its own ID, else for the first system it is like; empty when there is none
+package_for_system() { # <packages>
+    local system
+    local entry
+    for system in $(system_ids); do
+        for entry in $1; do
+            if [ "${entry%%=*}" = "$system" ]; then
+                package_name_ok "${entry#*=}"
+                local name_status=$?
+                if [ "$name_status" -eq 0 ]; then
+                    printf '%s' "${entry#*=}"
+                fi
+                return
+            fi
+        done
+    done
+}
+
+# Sets dependency_kind, _name, _packages, _need and _reason from a line of declared_dependencies
+read_dependency() { # <line>
+    IFS='|' read -r dependency_kind dependency_name dependency_packages dependency_need dependency_reason <<< "$1"
+}
+
+# Whether the dependency read last (read_dependency) is on this machine
+dependency_found() { # <cache (library_cache)>
+    if [ "$dependency_kind" = "program" ]; then
+        [ -f "$dependency_name" ] && [ -x "$dependency_name" ]
+        return $?
+    fi
+    soname_found "$1" "$dependency_name"
 }
 
 # The shared library cache (ldconfig -p), for soname_found
@@ -150,22 +310,6 @@ soname_found() { # <cache> <soname>
         *$'\t'"$2 ("*) return 0 ;;
     esac
     return 1
-}
-
-# The libraries the applet loads by name, from its Info.plist (CommandEngineLinuxRequires), one
-# per line
-required_sonames() {
-    local index=0
-    local soname
-    while true; do
-        soname="$("$plister" get value "$info_plist" "/CommandEngineLinuxRequires/$index" 2>/dev/null)"
-        local get_status=$?
-        if [ "$get_status" -ne 0 ] || [ -z "$soname" ]; then
-            break
-        fi
-        printf '%s\n' "$soname"
-        index=$((index + 1))
-    done
 }
 
 # Whether the engine programs run here: the bundle's plister loads (status 126 or 127 when its
@@ -505,25 +649,52 @@ check() {
         return
     fi
 
-    # Libraries loaded by name, from the applet's own list
+    # The libraries and programs the applet declares
     local cache="$(library_cache)"
-    local soname
-    while IFS= read -r soname; do
-        if [ -z "$soname" ]; then
-            continue
-        fi
-        if soname_found "$cache" "$soname"; then
-            printf 'Required library %s: found\n' "$soname"
-            continue
-        fi
-        local package="$(library_package "$soname")"
-        if [ -n "$package" ]; then
-            printf 'Required library %s: MISSING (package %s; install-applet.sh --install-packages installs it)\n' "$soname" "$package"
-        else
-            printf 'Required library %s: MISSING (no package known here; on Debian, apt-file search %s)\n' "$soname" "$soname"
-        fi
+    local dependencies
+    dependencies="$(declared_dependencies "$plister" "$info_plist" 2>&1)"
+    local declared_status=$?
+    if [ "$declared_status" -ne 0 ]; then
         missing_count=$((missing_count + 1))
-    done < <(required_sonames)
+    fi
+    local line
+    while IFS= read -r line; do
+        case "$line" in
+            "") continue ;;
+            library\|*|program\|*) ;;
+            *)
+                printf '%s\n' "$line" # what is wrong with the declaration
+                continue
+                ;;
+        esac
+        read_dependency "$line"
+        local label="Required"
+        if [ "$dependency_need" = "optional" ]; then
+            label="Optional"
+        fi
+        label="$label $dependency_kind $dependency_name"
+        if [ -n "$dependency_reason" ]; then
+            label="$label ($dependency_reason)"
+        fi
+        dependency_found "$cache"
+        local found_status=$?
+        if [ "$found_status" -eq 0 ]; then
+            printf '%s: found\n' "$label"
+            continue
+        fi
+        local state="MISSING"
+        if [ "$dependency_need" = "optional" ]; then
+            state="not installed"
+        else
+            missing_count=$((missing_count + 1))
+        fi
+        local package="$(package_for_system "$dependency_packages")"
+        if [ -n "$package" ]; then
+            printf '%s: %s; the package is %s (install-applet.sh --install-packages installs it)\n' "$label" "$state" "$package"
+        else
+            printf '%s: %s; the applet names no package for this system\n' "$label" "$state"
+        fi
+    done <<< "$dependencies"
 
     # The applet's own programs and libraries: everything in the bundle but the engine's
     # (Contents/Linux, Contents/Frameworks) that is an ELF file: a program (executable) or a shared
@@ -629,14 +800,13 @@ check() {
     esac
 }
 
-# --install-packages: the distribution packages of the libraries the applet lists
-# (CommandEngineLinuxRequires) that are not installed, for the ones this script knows a package of
-# (library_package), with apt (Debian, Ubuntu) or dnf (Fedora), after the user agrees: asked in a
+# --install-packages: the packages of the declared libraries and programs that are not installed
+# (declared_dependencies), with apt (Debian, Ubuntu) or dnf (Fedora), after the user agrees: asked in a
 # terminal, or --yes (the engine passes it once the user said so in its own window). Run as root it
-# installs directly; else through sudo in a terminal, pkexec without one. The file manager plug-in
-# packages are not in any distribution's archive: --check names the one this desktop needs.
-# Returns 0 when nothing is missing or everything missing was installed; 1 while a library no
-# package is known for is missing.
+# installs directly; else through sudo in a terminal, pkexec without one. When the install with the
+# optional ones fails, it is tried once more without them. The file manager plug-in packages are not
+# in any distribution's archive: --check names the one this desktop needs.
+# Returns 0 when nothing required is missing or everything was installed; 1 otherwise.
 install_packages() {
     if ! engine_runs; then
         printf 'The command-engine and Swift runtime packages are not installed here: install the\n'
@@ -644,35 +814,57 @@ install_packages() {
         return 1
     fi
     local cache="$(library_cache)"
-    local packages=()
-    local unknown=""
-    local soname
-    while IFS= read -r soname; do
-        if [ -z "$soname" ]; then
+    local dependencies
+    dependencies="$(declared_dependencies "$plister" "$info_plist")"
+    local result=$?
+    local required=()
+    local optional=()
+    local shown=""
+    local need
+    # The required ones first: a package that has both kinds is required
+    for need in required optional; do
+        if [ "$need" = "optional" ] && [ "$want_optional" -eq 0 ]; then
             continue
         fi
-        if soname_found "$cache" "$soname"; then
-            continue
-        fi
-        local package="$(library_package "$soname")"
-        if [ -n "$package" ]; then
-            packages+=("$package")
-        else
-            unknown="$unknown $soname"
-        fi
-    done < <(required_sonames)
-    if [ -n "$unknown" ]; then
-        printf 'No package known here for:%s (on Debian, apt-file search <library> finds it)\n' "$unknown"
-    fi
+        local line
+        while IFS= read -r line; do
+            read_dependency "$line"
+            if [ -z "$dependency_name" ] || [ "$dependency_need" != "$need" ]; then
+                continue
+            fi
+            dependency_found "$cache"
+            local found_status=$?
+            if [ "$found_status" -eq 0 ]; then
+                continue
+            fi
+            local package="$(package_for_system "$dependency_packages")"
+            if [ -z "$package" ]; then
+                printf '%s names no package for this system that has the %s %s %s\n' "$name" "$need" "$dependency_kind" "$dependency_name"
+                if [ "$need" = "required" ]; then
+                    result=1
+                fi
+                continue
+            fi
+            case " ${required[*]} ${optional[*]} " in
+                *" $package "*) continue ;;
+            esac
+            if [ "$need" = "required" ]; then
+                required+=("$package")
+            else
+                optional+=("$package")
+            fi
+            shown="$shown$(printf '  %-28s %-9s %s' "$package" "$need" "${dependency_reason:-has $dependency_name}")"$'\n'
+        done <<< "$dependencies"
+    done
+    local packages=("${required[@]}" "${optional[@]}")
     if [ ${#packages[@]} -eq 0 ]; then
-        if [ -n "$unknown" ]; then
-            return 1
+        if [ "$result" -eq 0 ]; then
+            printf 'Everything %s declares it needs is installed.\n' "$name"
         fi
-        printf 'Every library %s lists is installed.\n' "$name"
-        return 0
+        return "$result"
     fi
 
-    # The package manager of the distribution the package names are for (library_package)
+    # The package manager of the distribution
     # On Debian and Ubuntu the package lists are refreshed first (apt-get update), in the same root
     # command so pkexec asks once: lists a few days old name dependency versions the mirrors have since
     # replaced, and the install fails with 404s. dnf refreshes its own metadata when it is old.
@@ -680,7 +872,9 @@ install_packages() {
     local refresh_first=0
     local family="$(distribution_family)"
     if [ "$family" = "debian" ] && [ -x /usr/bin/apt-get ]; then
-        manager=(/usr/bin/apt-get install -y)
+        # Pattern-Only: apt-get otherwise takes a name it does not know that has a "." in it as a regular
+        # expression, and installs every package that matches
+        manager=(/usr/bin/apt-get install -y -o APT::Cmd::Pattern-Only=true)
         refresh_first=1
     elif [ "$family" = "fedora" ] && [ -x /usr/bin/dnf ]; then
         manager=(/usr/bin/dnf install -y)
@@ -688,7 +882,7 @@ install_packages() {
         printf 'No apt-get (Debian, Ubuntu) or dnf (Fedora) here: install these with the system'"'"'s package manager: %s\n' "${packages[*]}"
         return 1
     fi
-    printf '%s needs: %s\n' "$name" "${packages[*]}"
+    printf '%s uses these packages, which are not installed:\n%s' "$name" "$shown"
 
     if [ "$assume_yes" -ne 1 ]; then
         if [ ! -t 0 ]; then
@@ -736,6 +930,16 @@ install_packages() {
     fi
     "${runner[@]}" "${root_command[@]}" "${packages[@]}"
     local install_status=$?
+    # The optional ones do not keep the required ones out. Not when pkexec itself failed (126:
+    # dismissed, 127: no authentication agent): nothing was tried then.
+    if [ "$install_status" -ne 0 ] && [ "$install_status" -ne 126 ] && [ "$install_status" -ne 127 ] &&
+        [ ${#required[@]} -ne 0 ] && [ ${#optional[@]} -ne 0 ]; then
+        printf 'The installation failed (status %s): installing without the optional %s.\n' "$install_status" "${optional[*]}"
+        packages=("${required[@]}")
+        as_root="${manager[*]} ${packages[*]}"
+        "${runner[@]}" "${manager[@]}" "${packages[@]}"
+        install_status=$?
+    fi
     if [ "$install_status" -ne 0 ]; then
         # sudo (a user not in sudoers) and pkexec (no authentication agent: 127, dismissed: 126)
         # fail with their own status, before the package manager runs
@@ -747,11 +951,8 @@ install_packages() {
         return 1
     fi
     printf 'Installed: %s\n' "${packages[*]}"
-    # The libraries no package is known for are still missing
-    if [ -n "$unknown" ]; then
-        return 1
-    fi
-    return 0
+    # 1 when something required has no package named for this system, or the declaration is wrong
+    return "$result"
 }
 
 # Runs <script> <action> on the bundle with the system's python3, printing its output; returns its status
@@ -806,12 +1007,21 @@ case "$mode" in
         ;;
     --plan)
         cache="$(library_cache)"
-        for soname in "${plan_sonames[@]}"; do
-            if [ -z "$soname" ] || soname_found "$cache" "$soname"; then
-                continue
-            fi
-            package="$(library_package "$soname")"
-            printf 'library %s %s\n' "$soname" "${package:--}"
+        # The required ones first: install.sh takes a package that has both kinds as required
+        for need in required optional; do
+            for line in "${plan_lines[@]}"; do
+                read_dependency "$line"
+                if [ -z "$dependency_name" ] || [ "$dependency_need" != "$need" ]; then
+                    continue
+                fi
+                dependency_found "$cache"
+                found_status=$?
+                if [ "$found_status" -eq 0 ]; then
+                    continue
+                fi
+                package="$(package_for_system "$dependency_packages")"
+                printf 'dependency|%s|%s|%s|%s\n' "$dependency_name" "${package:--}" "$dependency_need" "$dependency_reason"
+            done
         done
         file_manager_plugin > /dev/null
         plugin_status=$?

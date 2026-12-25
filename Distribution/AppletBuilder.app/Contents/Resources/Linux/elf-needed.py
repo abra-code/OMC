@@ -2,8 +2,8 @@
 """elf-needed.py - the shared libraries Linux programs and libraries name (ELF DT_NEEDED), and their
 library search paths, read from the files themselves: no readelf (binutils), which a user's machine
 may not have. AppletBuilder's build on Linux uses it to list what an applet's own bundled programs
-need from the system in the applet's CommandEngineLinuxRequires (lib.build.sh,
-update_linux_requires). The ELF reading follows OMC's Linux/elf-runpath.py.
+need from the system in the applet's CommandAppletLinuxDependencies (lib.build.sh,
+update_linux_dependencies). The ELF reading follows OMC's Linux/elf-runpath.py.
 
 Usage:
     elf-needed.py needed <file>...     one line per needed library: "<soname><TAB><file>"; a file

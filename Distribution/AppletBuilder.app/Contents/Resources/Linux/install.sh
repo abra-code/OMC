@@ -12,14 +12,15 @@
 #        least the applet's engine version, and the Swift runtime package its programs load
 #        (command-engine-swift-<runtime version>, e.g. command-engine-swift-6.4) of at least the Swift
 #        release they were built with, when missing or older;
-#      - required: the distribution packages of the libraries the applet loads by name (libraries in
-#        install-info: a web view's WebKitGTK, ...) that are missing, as the applet's
-#        install-applet.sh --plan names them;
+#      - required or optional, as the applet declares: the distribution packages of the libraries and
+#        programs it uses (dependency lines in install-info: a web view's WebKitGTK, ...) that are
+#        missing, as the applet's install-applet.sh --plan names them; --no-optional leaves the
+#        optional ones out;
 #      - optional: the Command Engine plug-in of this desktop's file manager
 #        (command-engine-files-nautilus, -dolphin or -thunar), which gives the applet's folder a
 #        "Launch <Name>" item and shows the applet's file services, unless --no-plugin or
 #        --no-register.
-#      When the install with the plug-in fails, it is tried once more without it.
+#      When the install with the optional packages fails, it is tried once more without them.
 #      The package files come from --packages <folder>, else from packages/ beside this script, else
 #      they are downloaded (curl or wget) from the release address in install-info. When
 #      packages.sha256 is there, a file whose checksum does not match is refused, and a plug-in it does
@@ -31,6 +32,7 @@
 #      it, so that the next window it opens loads the plug-in; the screen says so beforehand.
 #
 # Usage: install.sh [--yes] [--packages <folder>] [--to <folder>] [--no-register] [--no-plugin]
+#                   [--no-optional]
 # Exit status: 0 installed, 1 a step failed or was declined, 2 bad arguments or an incomplete archive.
 
 assume_yes=0
@@ -38,14 +40,16 @@ packages_given=""
 destination=""
 register=1
 want_plugin=1
+want_optional=1
 usage() {
-    printf 'Usage: %s [--yes] [--packages <folder>] [--to <folder>] [--no-register] [--no-plugin]\n' "$0"
+    printf 'Usage: %s [--yes] [--packages <folder>] [--to <folder>] [--no-register] [--no-plugin] [--no-optional]\n' "$0"
 }
 while [ $# -gt 0 ]; do
     case "$1" in
         --yes) assume_yes=1; shift ;;
         --no-register) register=0; shift ;;
         --no-plugin) want_plugin=0; shift ;;
+        --no-optional) want_optional=0; shift ;;
         --packages|--to)
             if [ $# -lt 2 ] || [ -z "$2" ]; then
                 printf 'install.sh: %s needs a folder\n' "$1" >&2
@@ -65,6 +69,7 @@ while [ $# -gt 0 ]; do
             printf '  --to           install the applet into this folder (default ~/Applications)\n'
             printf '  --no-register  do not add the applet to the app list and the Services menu\n'
             printf '  --no-plugin    do not install the file manager plug-in (Launch item, Services)\n'
+            printf '  --no-optional  do not install the packages the applet works without\n'
             exit 0
             ;;
         *)
@@ -98,8 +103,16 @@ plugin_purpose="the Launch $applet_name item"
 if [ "$file_services" = "yes" ]; then
     plugin_purpose="the Launch $applet_name item and $applet_name's Services"
 fi
+# What the applet declares it needs, a line each (install-applet.sh --dependencies)
+dependency_list=()
+while IFS= read -r line; do
+    if [ -n "$line" ]; then
+        dependency_list+=("$line")
+    fi
+done <<< "$(/usr/bin/sed -n 's/^dependency=//p' "$info" 2>/dev/null)"
 # An archive made before install-info listed the applet's libraries: they are installed after the
-# copy, by the applet's install-applet.sh --install-packages, as before
+# copy, by the applet's install-applet.sh --install-packages, as before. (libraries= is empty for an
+# applet with dependency lines; one built by an older AppletBuilder has sonames there.)
 libraries_listed="$(/usr/bin/sed -n '/^libraries=/p' "$info" 2>/dev/null)"
 source_bundle="$here/$applet_name.app"
 if [ ! -x "$source_bundle/Contents/Linux/install-applet.sh" ]; then
@@ -172,7 +185,9 @@ if [ "$family" != "debian" ] && [ "$family" != "fedora" ]; then
     exit 1
 fi
 if [ "$family" = "debian" ]; then
-    manager=(/usr/bin/apt-get install -y)
+    # Pattern-Only: apt-get otherwise takes a name it does not know that has a "." in it as a regular
+    # expression, and installs every package that matches
+    manager=(/usr/bin/apt-get install -y -o APT::Cmd::Pattern-Only=true)
 else
     manager=(/usr/bin/dnf install -y)
 fi
@@ -188,7 +203,8 @@ screen_lines=()
 already=""          # what is installed already, for the screen
 notes=()            # what will not be done, for the screen
 needed_files=()     # required package files
-library_packages=() # distribution packages, by name
+library_packages=() # required distribution packages, by name
+optional_packages=() # optional ones, the applet works without
 
 engine_package="command-engine"
 runtime_package="command-engine-swift-$runtime_version"
@@ -233,7 +249,7 @@ fi
 # them (it runs nothing of the bundle's, so it works before the packages are installed)
 library_list=()
 read -r -a library_list <<< "$libraries"
-plan="$(/bin/bash "$source_bundle/Contents/Linux/install-applet.sh" --plan "${library_list[@]}" 2>/dev/null)"
+plan="$(/bin/bash "$source_bundle/Contents/Linux/install-applet.sh" --plan "${library_list[@]}" "${dependency_list[@]}" 2>/dev/null)"
 status=$?
 if [ "$status" -ne 0 ]; then
     # An applet built by an older AppletBuilder has an install-applet.sh without --plan (this
@@ -247,7 +263,43 @@ unknown_libraries=""
 plugin_state=""
 plugin_package=""
 plugin_manager=""
-while IFS=' ' read -r kind first second rest; do
+while IFS= read -r line; do
+    case "$line" in
+        dependency\|*)
+            IFS='|' read -r kind first package need purpose <<< "$line"
+            purpose="${purpose:-$first, which $applet_name uses}"
+            # The required ones come first: a package already listed as one is not optional too
+            case " ${library_packages[*]} " in
+                *" $package "*) continue ;;
+            esac
+            if [ "$need" = "optional" ] && [ "$want_optional" -eq 0 ]; then
+                if [ "$package" != "-" ]; then
+                    notes+=("Left out (--no-optional): $package: $purpose.")
+                fi
+                continue
+            fi
+            if [ "$package" = "-" ]; then
+                if [ "$need" = "optional" ]; then
+                    notes+=("$applet_name names no package for this system for the optional $first: $purpose.")
+                else
+                    unknown_libraries="$unknown_libraries $first"
+                fi
+                continue
+            fi
+            if [ "$need" = "optional" ]; then
+                case " ${optional_packages[*]} " in
+                    *" $package "*) continue ;;
+                esac
+                optional_packages+=("$package")
+                screen_lines+=("$package|optional|$purpose (leave out: --no-optional)")
+            else
+                library_packages+=("$package")
+                screen_lines+=("$package|required|$purpose")
+            fi
+            continue
+            ;;
+    esac
+    IFS=' ' read -r kind first second rest <<< "$line"
     case "$kind" in
         library)
             if [ "$second" = "-" ]; then
@@ -268,13 +320,14 @@ while IFS=' ' read -r kind first second rest; do
     esac
 done <<< "$plan"
 if [ -n "$unknown_libraries" ]; then
-    notes+=("No package is known here for these libraries $applet_name uses:${unknown_libraries}. Install them with the system's package manager.")
+    notes+=("No package is known here for these, which $applet_name uses:${unknown_libraries}. Install them with the system's package manager.")
 fi
 
 # The plug-in: for an applet that is registered (on the app list): every applet gets its Launch item,
 # and one with file services its Services
 plugin_file=""
 plugin_failed=""
+optional_failed=""
 if [ "$register" -eq 1 ]; then
     case "$plugin_state" in
         installed) already="${already:+$already, }$plugin_package" ;;
@@ -389,7 +442,7 @@ fi
 
 # Who runs the package manager as root
 root_needed=0
-if [ ${#needed_files[@]} -gt 0 ] || [ -n "$plugin_file" ] || [ ${#library_packages[@]} -gt 0 ]; then
+if [ ${#needed_files[@]} -gt 0 ] || [ -n "$plugin_file" ] || [ ${#library_packages[@]} -gt 0 ] || [ ${#optional_packages[@]} -gt 0 ]; then
     root_needed=1
 fi
 uid="$(/usr/bin/id -u)"
@@ -589,6 +642,11 @@ for file in "${needed_files[@]}" $plugin_file; do
     install_items+=("$package_folder/$file")
 done
 install_items+=("${library_packages[@]}")
+required_count=${#install_items[@]}
+if [ -n "$plugin_file" ]; then
+    required_count=$((required_count - 1))
+fi
+install_items+=("${optional_packages[@]}")
 
 if [ ${#install_items[@]} -gt 0 ]; then
     # apt installs from the package lists this machine last fetched; lists a few days old name
@@ -604,24 +662,33 @@ if [ ${#install_items[@]} -gt 0 ]; then
     fi
     "${runner[@]}" "${root_command[@]}" "${install_items[@]}"
     status=$?
-    # The plug-in is optional: when the install with it failed, it is tried once more without it,
-    # so a plug-in apt or dnf cannot install does not keep the required packages out. Not when pkexec
-    # itself failed (126: dismissed, 127: no authentication agent): nothing was tried then. Without
-    # apt-get update: the lists were refreshed a moment ago.
-    if [ "$status" -ne 0 ] && [ -n "$plugin_file" ] && [ "$status" -ne 126 ] && [ "$status" -ne 127 ]; then
+    # The plug-in and the applet's optional packages do not keep the required ones out: when the
+    # install with them failed, it is tried once more without them. Not when pkexec itself failed
+    # (126: dismissed, 127: no authentication agent): nothing was tried then. Without apt-get update:
+    # the lists were refreshed a moment ago.
+    if [ "$status" -ne 0 ] && [ "$status" -ne 126 ] && [ "$status" -ne 127 ] && [ "$required_count" -lt ${#install_items[@]} ]; then
+        left_out="${optional_packages[*]}"
+        if [ -n "$plugin_file" ]; then
+            plugin_failed="$plugin_package"
+            left_out="$plugin_package${left_out:+ $left_out}"
+        fi
+        optional_failed="${optional_packages[*]}"
         retry_items=()
         for item in "${install_items[@]}"; do
-            if [ "$item" != "$package_folder/$plugin_file" ]; then
-                retry_items+=("$item")
+            if [ -n "$plugin_file" ] && [ "$item" = "$package_folder/$plugin_file" ]; then
+                continue
             fi
+            case " ${optional_packages[*]} " in
+                *" $item "*) continue ;;
+            esac
+            retry_items+=("$item")
         done
-        plugin_failed="$plugin_package"
         plugin_file=""
         if [ ${#retry_items[@]} -eq 0 ]; then
-            printf '\nThe installation of %s failed (status %s): going on without it.\n' "$plugin_package" "$status"
+            printf '\nThe installation of %s failed (status %s): going on without it.\n' "$left_out" "$status"
             status=0
         else
-            printf '\nThe installation with %s failed (status %s): installing without it.\n' "$plugin_package" "$status"
+            printf '\nThe installation with %s failed (status %s): installing without it.\n' "$left_out" "$status"
             as_root="${manager[*]} ${retry_items[*]}"
             "${runner[@]}" "${manager[@]}" "${retry_items[@]}"
             status=$?
@@ -700,6 +767,9 @@ fi
 printf '\n%s is installed: %s\n' "$applet_name" "$installed_bundle"
 if [ -n "$unknown_libraries" ]; then
     printf 'Still missing:%s (see above); %s may start without it.\n' "$unknown_libraries" "$applet_name"
+fi
+if [ -n "$optional_failed" ]; then
+    printf 'Optional and not installed (above): %s\n' "$optional_failed"
 fi
 if [ -n "$plugin_failed" ]; then
     printf '%s could not be installed (above): %s does not get %s.\n' "$plugin_failed" "$plugin_manager" "$plugin_purpose"

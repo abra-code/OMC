@@ -65,9 +65,21 @@
 	</array>
 	<key>CFBundleVersion</key>
 	<string>6.0.1</string>
-	<key>CommandEngineLinuxRequires</key>
+	<key>CommandAppletLinuxDependencies</key>
 	<array>
-		<string>libwebkitgtk-6.0.so.4</string>
+		<dict>
+			<key>library</key>
+			<string>libwebkitgtk-6.0.so.4</string>
+			<key>packages</key>
+			<dict>
+				<key>debian</key>
+				<string>libwebkitgtk-6.0-4</string>
+				<key>fedora</key>
+				<string>webkitgtk6.0</string>
+			</dict>
+			<key>reason</key>
+			<string>Shows the Help pages</string>
+		</dict>
 	</array>
 	<key>DTCompiler</key>
 	<string>com.apple.compilers.llvm.clang.1_0</string>

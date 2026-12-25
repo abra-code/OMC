@@ -36,7 +36,54 @@ MyApplet.app/Contents/Linux/install-applet.sh --unregister
 
 `--register` writes a desktop entry (`~/.local/share/applications/<CFBundleIdentifier>.desktop`), installs the applet's icon, lists its file services for the file manager plug-ins, and gives the applet folder its icon. At first launch an applet that is not on the app list asks whether to add it (Add, Not Now, Never); its own menu has Add to Desktop and Remove from Desktop.
 
-An applet that uses a WebView or a Map needs WebKitGTK or libshumate. AppletBuilder writes these needs into the Info.plist key `CommandEngineLinuxRequires` at each build, and `--install-packages` installs them.
+### Declaring what an applet needs
+
+An applet declares the libraries and programs it needs from the system, beyond the packages every applet needs, in the Info.plist list `CommandAppletLinuxDependencies`. `install-applet.sh` and the `install.sh` of the applet's archive show what is missing, with its reason, and install its package:
+
+```xml
+<key>CommandAppletLinuxDependencies</key>
+<array>
+    <dict>
+        <key>library</key>
+        <string>libarchive.so.13</string>
+        <key>packages</key>
+        <dict>
+            <key>debian</key>
+            <string>libarchive13t64</string>
+            <key>fedora</key>
+            <string>libarchive</string>
+        </dict>
+        <key>reason</key>
+        <string>Opens and creates archives</string>
+    </dict>
+    <dict>
+        <key>program</key>
+        <string>/usr/bin/file</string>
+        <key>packages</key>
+        <dict>
+            <key>debian</key>
+            <string>file</string>
+            <key>fedora</key>
+            <string>file</string>
+        </dict>
+        <key>reason</key>
+        <string>Names the kind of a file</string>
+        <key>optional</key>
+        <true/>
+    </dict>
+</array>
+```
+
+| Key | Value |
+|---|---|
+| `library` or `program` | One of the two: a shared library's soname, or a program's full path |
+| `packages` | The package that has it, by system: an `ID` of `/etc/os-release`. `debian` also stands for Ubuntu and other systems that name it in `ID_LIKE`; a system's own key, such as `ubuntu`, comes first |
+| `reason` | What the applet uses it for, shown to the user. May be left out |
+| `optional` | `true` when the applet works without it: it is offered (`--no-optional` leaves it out), and `--check` does not count it as missing. May be left out |
+
+A package is one plain package name. Anything else a package manager accepts, such as an option, a path or a version, is refused: **Build** stops with an error.
+
+AppletBuilder adds to the list at each build, and never changes what the author wrote: WebKitGTK for a WebView and libshumate for a Map, with their packages, and, when it builds on Linux, the libraries the applet's own programs link, with the package that has each on that system. So an applet with programs of its own, built on Debian or Ubuntu, needs its Fedora packages added by hand or by a build on Fedora. A `CommandEngineLinuxRequires` list from AppletBuilder 6.0 is moved into the new one.
 
 ### Distributing an applet
 
@@ -138,7 +185,7 @@ The [services reference](omc_services_reference.md) describes the `NSServices` e
 
 AppletBuilder is the same application, with its embedded Python built for Linux. What differs:
 
-- **Build** skips signing, notarization, quarantine removal and thinning; it writes the icon as an SVG or a PNG, the Info.plist as XML, and `CommandEngineLinuxRequires`. The Build & Run pane has **Add To Desktop** in place of the signing rows; Min macOS is not shown.
+- **Build** skips signing, notarization, quarantine removal and thinning; it writes the icon as an SVG or a PNG, the Info.plist as XML, and `CommandAppletLinuxDependencies`. The Build & Run pane has **Add To Desktop** in place of the signing rows; Min macOS is not shown.
 - **Open** uses a folder chooser: choose the `.app` folder.
 - **External editor:** the default is the system's default application for the file.
 - The `appletbuilder` command-line tool (`Contents/Resources/Agents/appletbuilder`) works the same; `build --thin` is skipped.

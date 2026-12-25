@@ -317,41 +317,69 @@ check "an inherited prefix is left exactly alone" "/harness/scratch/pyc" \
     -exec /bin/rm -rf {} + 2>/dev/null
 
 section "10. the build lists the Linux libraries the applet's documents need"
-# update_linux_requires: a WebView document means WebKitGTK, a Map libshumate, in the Info.plist's
-# CommandEngineLinuxRequires, which the applet's Linux install script checks and installs.
-requires_value() { ab_call lib.plist.sh plist_read "$1/Contents/Info.plist" "CommandEngineLinuxRequires/$2"; }
+# update_linux_dependencies: a WebView document means WebKitGTK, a Map libshumate, in the Info.plist's
+# CommandAppletLinuxDependencies, which the applet's Linux install script checks and installs.
+requires_value() { ab_call lib.plist.sh plist_read "$1/Contents/Info.plist" "CommandAppletLinuxDependencies/$2/${3:-library}"; }
 plain="$(ab_make_project PlainDocs)"
-ab_call $BUILD update_linux_requires "$plain" > /dev/null 2>&1
+ab_call $BUILD update_linux_dependencies "$plain" > /dev/null 2>&1
 check "an applet with neither element gets no list" "" "$(requires_value "$plain" 0)"
 
 web="$(ab_make_project WebDocs)"
 /usr/bin/printf '{"type": "VStack", "children": [{"type": "WebView", "id": 2, "properties": {}}]}\n' \
     > "$web/Contents/Resources/Base.lproj/Browser.json"
-ab_call $BUILD update_linux_requires "$web" > /dev/null 2>&1
+ab_call $BUILD update_linux_dependencies "$web" > /dev/null 2>&1
+check "a WebView's package is listed for each system" "libwebkitgtk-6.0-4|webkitgtk6.0" \
+    "$(requires_value "$web" 0 packages/debian)|$(requires_value "$web" 0 packages/fedora)"
 check "a WebView document lists WebKitGTK" "libwebkitgtk-6.0.so.4" "$(requires_value "$web" 0)"
-ab_call $BUILD update_linux_requires "$web" > /dev/null 2>&1
+ab_call $BUILD update_linux_dependencies "$web" > /dev/null 2>&1
 check "and a second build does not list it twice" "" "$(requires_value "$web" 1)"
 /usr/bin/printf '{"type": "Map", "id": 3, "properties": {}}\n' > "$web/Contents/Resources/Places.json"
-ab_call $BUILD update_linux_requires "$web" > /dev/null 2>&1
+ab_call $BUILD update_linux_dependencies "$web" > /dev/null 2>&1
 check "a Map document adds libshumate after it" "libwebkitgtk-6.0.so.4|libshumate-1.0.so.1" \
     "$(requires_value "$web" 0)|$(requires_value "$web" 1)"
 
 hand="$(ab_make_project HandDocs)"
-ab_call lib.plist.sh plist_edit "$hand/Contents/Info.plist" set_keys CommandEngineLinuxRequires notalist > /dev/null 2>&1
+ab_call lib.plist.sh plist_edit "$hand/Contents/Info.plist" set_keys CommandAppletLinuxDependencies notalist > /dev/null 2>&1
 /usr/bin/printf '{"type": "WebView", "id": 1}\n' > "$hand/Contents/Resources/Web.json"
-ab_call $BUILD update_linux_requires "$hand" > /dev/null 2>&1
+ab_call $BUILD update_linux_dependencies "$hand" > /dev/null 2>&1
 check "a key that is not a list is left as it is" "notalist" \
-    "$(ab_call lib.plist.sh plist_read "$hand/Contents/Info.plist" CommandEngineLinuxRequires)"
+    "$(ab_call lib.plist.sh plist_read "$hand/Contents/Info.plist" CommandAppletLinuxDependencies)"
 
 linuxonly="$(ab_make_project LinuxOnlyDocs)"
 /usr/bin/printf '{"type:apple": "Text", "type:linux": "Map", "id": 1}\n' > "$linuxonly/Contents/Resources/Places.json"
-ab_call $BUILD update_linux_requires "$linuxonly" > /dev/null 2>&1
+ab_call $BUILD update_linux_dependencies "$linuxonly" > /dev/null 2>&1
 check "a Map only on Linux (type:linux) lists libshumate" "libshumate-1.0.so.1" "$(requires_value "$linuxonly" 0)"
 docs="$(ab_make_project DocsOnly)"
 /bin/mkdir -p "$docs/Contents/Resources/Documentation/Elements"
 /usr/bin/printf '{"type": "Map", "id": 1}\n' > "$docs/Contents/Resources/Documentation/Elements/Map.json"
-ab_call $BUILD update_linux_requires "$docs" > /dev/null 2>&1
+ab_call $BUILD update_linux_dependencies "$docs" > /dev/null 2>&1
 check "an element document under Documentation lists nothing (an example, not the applet's UI)" "" "$(requires_value "$docs" 0)"
+
+# An applet built by AppletBuilder 6.0 has the sonames alone, under another key
+info_of() { printf '%s/Contents/Info.plist' "$1"; }
+plister_run() { "$OMC_OMC_SUPPORT_PATH/plister" "$@" > /dev/null; }
+older="$(ab_make_project OlderList)"
+plister_run insert CommandEngineLinuxRequires array "$(info_of "$older")" /
+plister_run append string libshumate-1.0.so.1 "$(info_of "$older")" /CommandEngineLinuxRequires
+plister_run append string libsample.so.7 "$(info_of "$older")" /CommandEngineLinuxRequires
+ab_call $BUILD update_linux_dependencies "$older" > /dev/null 2>&1
+check "the older list is moved" "libshumate-1.0.so.1|libsample.so.7" "$(requires_value "$older" 0)|$(requires_value "$older" 1)"
+check "with the packages that are known" "libshumate" "$(requires_value "$older" 0 packages/fedora)"
+check "and its key goes" "" "$(ab_call lib.plist.sh plist_read "$(info_of "$older")" CommandEngineLinuxRequires/0)"
+
+# What the author wrote stays; only a system without a package gets one
+own="$(ab_make_project OwnList)"
+/usr/bin/printf '{"type": "WebView", "id": 1}\n' > "$own/Contents/Resources/Web.json"
+plister_run insert CommandAppletLinuxDependencies array "$(info_of "$own")" /
+plister_run append dict "$(info_of "$own")" /CommandAppletLinuxDependencies
+plister_run insert library string libwebkitgtk-6.0.so.4 "$(info_of "$own")" /CommandAppletLinuxDependencies/0
+plister_run insert reason string "My reason" "$(info_of "$own")" /CommandAppletLinuxDependencies/0
+plister_run insert packages dict "$(info_of "$own")" /CommandAppletLinuxDependencies/0
+plister_run insert debian string my-webkit "$(info_of "$own")" /CommandAppletLinuxDependencies/0/packages
+ab_call $BUILD update_linux_dependencies "$own" > /dev/null 2>&1
+check "the author's item stays" "My reason|my-webkit" "$(requires_value "$own" 0 reason)|$(requires_value "$own" 0 packages/debian)"
+check "and gets a package for the other system" "webkitgtk6.0" "$(requires_value "$own" 0 packages/fedora)"
+check "with no second item" "" "$(requires_value "$own" 1)"
 
 section "11. a binary Info.plist is written as XML"
 # ensure_xml_info_plist: the Linux file manager plug-ins read Info.plist with an XML parser, so a

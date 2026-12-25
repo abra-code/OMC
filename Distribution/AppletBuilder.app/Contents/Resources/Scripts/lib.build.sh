@@ -682,16 +682,19 @@ update_linux_installer() {
     return 0
 }
 
-# What an applet needs from a Linux system beyond the command-engine and Swift runtime packages,
-# which it lists in its Info.plist (CommandEngineLinuxRequires, sonames) for its Linux install script
-# (install-applet.sh --check, --install-packages), added to the list, so a library the author lists by
-# hand stays (one the author no longer needs is not taken away):
+# What an applet needs from a Linux system beyond the command-engine and Swift runtime packages is
+# declared in its Info.plist, CommandAppletLinuxDependencies (the format is with declared_dependencies
+# in Linux/install-applet.sh, which checks and installs from it). The build adds the libraries it can
+# find out about, and their packages; what is there already stays as the author wrote it, and an item
+# the applet no longer needs is not taken away:
 # - the libraries ActionUI loads by name for the elements its documents use: a WebView needs
 #   WebKitGTK, a Map libshumate. Found from every ActionUI document in the bundle's Resources (any
 #   *.json, also in *.lproj; not in a Documentation folder, whose element documents are examples). On
 #   both systems: the list must be right when an applet built on a Mac is made into a Linux bundle.
-# - on Linux, what the applet's own programs link (linux_program_requires).
-update_linux_requires() {
+# - on Linux, what the applet's own programs link (linux_program_requires), with the package that has
+#   each on this system.
+# - what AppletBuilder 6.0 listed under CommandEngineLinuxRequires, sonames alone; that key then goes.
+update_linux_dependencies() {
     local target_path="$1"
     local resources="$target_path/Contents/Resources"
     local info_plist="$target_path/Contents/Info.plist"
@@ -713,31 +716,38 @@ update_linux_requires() {
     if ! ab_on_macos; then
         wanted="$wanted$(linux_program_requires "$target_path")"
     fi
-    if [ -z "$wanted" ]; then
+    local old_type="$("$plister_tool" get type "$info_plist" /CommandEngineLinuxRequires 2> /dev/null)"
+    if [ "$old_type" = "array" ]; then
+        local count="$("$plister_tool" get count "$info_plist" /CommandEngineLinuxRequires 2> /dev/null)"
+        case "$count" in
+            ''|*[!0-9]*) count=0 ;;
+        esac
+        local index=0
+        while [ "$index" -lt "$count" ]; do
+            wanted="$wanted
+$("$plister_tool" get value "$info_plist" "/CommandEngineLinuxRequires/$index" 2> /dev/null)${tab}from CommandEngineLinuxRequires"
+            index=$((index + 1))
+        done
+    elif [ -n "$old_type" ]; then
+        ab_log "CommandEngineLinuxRequires in the Info.plist is not a list: left as it is"
+    fi
+    if [ -z "$wanted" ] && [ "$old_type" != "array" ]; then
         return 0
     fi
-    local key_type="$("$plister_tool" get type "$info_plist" /CommandEngineLinuxRequires 2> /dev/null)"
+    local key_type="$("$plister_tool" get type "$info_plist" /CommandAppletLinuxDependencies 2> /dev/null)"
     if [ -z "$key_type" ]; then
-        "$plister_tool" insert CommandEngineLinuxRequires array "$info_plist" / > /dev/null
-        local insert_status=$?
-        if [ "$insert_status" -ne 0 ]; then
-            ab_log "Cannot add CommandEngineLinuxRequires to the Info.plist"
-            return 1
+        if [ -n "$wanted" ]; then
+            "$plister_tool" insert CommandAppletLinuxDependencies array "$info_plist" / > /dev/null
+            local insert_status=$?
+            if [ "$insert_status" -ne 0 ]; then
+                ab_log "Cannot add CommandAppletLinuxDependencies to the Info.plist"
+                return 1
+            fi
         fi
     elif [ "$key_type" != "array" ]; then
-        ab_log "CommandEngineLinuxRequires in the Info.plist is not a list: left as it is"
+        ab_log "CommandAppletLinuxDependencies in the Info.plist is not a list: left as it is"
         return 0
     fi
-    local listed=" "
-    local count="$("$plister_tool" get count "$info_plist" /CommandEngineLinuxRequires 2> /dev/null)"
-    case "$count" in
-        ''|*[!0-9]*) count=0 ;;
-    esac
-    local index=0
-    while [ "$index" -lt "$count" ]; do
-        listed="$listed$("$plister_tool" get value "$info_plist" "/CommandEngineLinuxRequires/$index" 2> /dev/null) "
-        index=$((index + 1))
-    done
     local line
     # A pipe, not process substitution, which bash in POSIX mode refuses when it reads this file;
     # the loop's subshell reports a failed append through its exit status. The lines come on
@@ -749,23 +759,135 @@ update_linux_requires() {
         fi
         local soname="${line%%"$tab"*}"
         local why="${line#*"$tab"}"
-        case "$listed" in
-            *" $soname "*) continue ;;
-        esac
-        "$plister_tool" append string "$soname" "$info_plist" /CommandEngineLinuxRequires > /dev/null
-        local append_status=$?
-        if [ "$append_status" -ne 0 ]; then
-            ab_log "Cannot add $soname to CommandEngineLinuxRequires"
+        if [ -z "$soname" ]; then
+            continue
+        fi
+        add_linux_library "$info_plist" "$soname" "$why"
+        local add_status=$?
+        if [ "$add_status" -ne 0 ]; then
+            ab_log "Cannot add $soname to CommandAppletLinuxDependencies"
             exit 1
         fi
-        listed="$listed$soname "
-        ab_log "Linux: the applet needs $soname ($why); listed in CommandEngineLinuxRequires"
     done 3<&0 < /dev/null
     local loop_status="${PIPESTATUS[1]}"
     if [ "$loop_status" != "0" ]; then
         return 1
     fi
+    if [ "$old_type" = "array" ]; then
+        "$plister_tool" remove "$info_plist" /CommandEngineLinuxRequires > /dev/null
+        local remove_status=$?
+        if [ "$remove_status" -ne 0 ]; then
+            ab_log "Cannot remove CommandEngineLinuxRequires, now in CommandAppletLinuxDependencies, from the Info.plist"
+            return 1
+        fi
+        ab_log "Linux: CommandEngineLinuxRequires is now in CommandAppletLinuxDependencies"
+    fi
     return 0
+}
+
+# Puts a library into the Info.plist's CommandAppletLinuxDependencies (a list that is there), with the
+# packages known for it. An item the list has already gets only the packages of systems it has none for.
+add_linux_library() { # <Info.plist> <soname> <why>
+    local info_plist="$1"
+    local soname="$2"
+    local why="$3"
+    local list="/CommandAppletLinuxDependencies"
+    local status
+    local index="$("$plister_tool" find string "$soname" "$info_plist" "$list" library 2> /dev/null)"
+    if [ -z "$index" ]; then
+        index="$("$plister_tool" get count "$info_plist" "$list" 2> /dev/null)"
+        local reason=""
+        case "$soname" in
+            libwebkitgtk-6.0.so.4) reason="Shows web pages" ;;
+            libshumate-1.0.so.1) reason="Shows maps" ;;
+        esac
+        # The item is made in a file of its own and added whole: one left without its library, when
+        # plister fails halfway, would stop every later build
+        local item_file
+        item_file="$(/usr/bin/mktemp "${TMPDIR:-/tmp}/ab_dependency_XXXXXX")"
+        status=$?
+        if [ "$status" -ne 0 ] || [ -z "$item_file" ]; then
+            return 1
+        fi
+        "$plister_tool" set dict "$item_file" / > /dev/null &&
+            "$plister_tool" insert library string "$soname" "$item_file" / > /dev/null &&
+            { [ -z "$reason" ] || "$plister_tool" insert reason string "$reason" "$item_file" / > /dev/null; } &&
+            "$plister_tool" append copy "$item_file" / "$info_plist" "$list" > /dev/null
+        status=$?
+        /bin/rm -f -- "$item_file"
+        if [ "$status" -ne 0 ]; then
+            return 1
+        fi
+        ab_log "Linux: the applet needs $soname ($why); added to CommandAppletLinuxDependencies"
+    fi
+    local entry
+    for entry in $(linux_library_packages "$soname"); do
+        local system="${entry%%=*}"
+        local package="${entry#*=}"
+        local present="$("$plister_tool" get type "$info_plist" "$list/$index/packages/$system" 2> /dev/null)"
+        if [ -n "$present" ]; then
+            continue
+        fi
+        local packages_type="$("$plister_tool" get type "$info_plist" "$list/$index/packages" 2> /dev/null)"
+        if [ -z "$packages_type" ]; then
+            "$plister_tool" insert packages dict "$info_plist" "$list/$index" > /dev/null
+            status=$?
+            if [ "$status" -ne 0 ]; then
+                return 1
+            fi
+        elif [ "$packages_type" != "dict" ]; then
+            return 0 # the validation says what is wrong with it
+        fi
+        "$plister_tool" insert "$system" string "$package" "$info_plist" "$list/$index/packages" > /dev/null
+        status=$?
+        if [ "$status" -ne 0 ]; then
+            return 1
+        fi
+        ab_log "Linux: $soname is in the package $package ($system)"
+    done
+    return 0
+}
+
+# The packages that have <soname>, as "<system>=<package>" words: for the libraries ActionUI's elements
+# load, on every supported system; for another, on this one, asked of its package database
+linux_library_packages() { # <soname>
+    case "$1" in
+        libwebkitgtk-6.0.so.4)
+            printf 'debian=libwebkitgtk-6.0-4 fedora=webkitgtk6.0'
+            return
+            ;;
+        libshumate-1.0.so.1)
+            printf 'debian=libshumate-1.0-1 fedora=libshumate'
+            return
+            ;;
+    esac
+    if ab_on_macos || [ ! -x /usr/sbin/ldconfig ]; then
+        return
+    fi
+    local path="$(/usr/sbin/ldconfig -p 2> /dev/null | /usr/bin/awk -v soname="$1" '$1 == soname { print $NF; exit }')"
+    if [ -z "$path" ]; then
+        return
+    fi
+    # The file itself: the package database may know neither the link nor /lib
+    path="$(/usr/bin/readlink -f -- "$path")"
+    local package=""
+    if [ -x /usr/bin/dpkg-query ]; then
+        # "<package>:<architecture>: <path>"
+        package="$(/usr/bin/dpkg-query -S "$path" 2> /dev/null | /usr/bin/sed -n 's/^\([^:, ]*\)[:,].*/\1/p' | /usr/bin/head -n 1)"
+        if [ -n "$package" ]; then
+            printf 'debian=%s' "$package"
+            return
+        fi
+    fi
+    # Not "else": Fedora may have dpkg installed too, which then knows none of its files
+    if [ -x /usr/bin/rpm ]; then
+        package="$(/usr/bin/rpm -qf --qf '%{NAME}\n' -- "$path" 2> /dev/null)"
+        local rpm_status=$?
+        if [ "$rpm_status" -eq 0 ]; then
+            printf 'fedora=%s' "${package%%
+*}"
+        fi
+    fi
 }
 
 # Linux only: what the applet's own programs and libraries link (ELF NEEDED) that neither the bundle
@@ -841,6 +963,14 @@ linux_program_requires() { # <applet bundle>
         file="${line#*"$tab"}"
         case "$provided$listed" in
             *" $soname "*) continue ;;
+        esac
+        # Not a plain name (a path, linked without a soname): the declaration's check would refuse it, in
+        # this build and every later one
+        case "$soname" in
+            [!0-9A-Za-z]*|*[!0-9A-Za-z._+-]*)
+                ab_log "Linux: not listed, $soname, which ${file#"$bundle/"} links, is not a library name"
+                continue
+                ;;
         esac
         listed="$listed$soname "
         printf '%s\t%s\n' "$soname" "needed by ${file#"$bundle/"}"
@@ -1722,6 +1852,26 @@ validate_info_content() {
         ab_log "  CFBundleExecutable '${exe}': OK"
     fi
 
+    # CommandAppletLinuxDependencies: read by the script that installs from it on Linux. On both
+    # systems: an applet built on a Mac can be made into a Linux bundle.
+    local dependencies_type="$("$plister_tool" get type "$info_plist" /CommandAppletLinuxDependencies 2> /dev/null)"
+    local installer_script="${OMC_APP_BUNDLE_PATH}/Contents/Resources/Linux/install-applet.sh"
+    if [ -n "$dependencies_type" ] && [ -f "$installer_script" ]; then
+        local dependencies_problem
+        # Only standard error: the good items go to standard output
+        dependencies_problem="$(/bin/bash "$installer_script" --dependencies "$plister_tool" "$info_plist" 2>&1 > /dev/null)"
+        local dependencies_status=$?
+        if [ "$dependencies_status" -eq 0 ]; then
+            ab_log "  CommandAppletLinuxDependencies: OK"
+        else
+            ab_log "  CommandAppletLinuxDependencies: not usable"
+            error_count=$((error_count + 1))
+            report="${report}${dependencies_problem}
+
+"
+        fi
+    fi
+
     # NSMainNibFile: since 6.0 the applet's executable never loads a main nib; it builds the
     # standard macOS menu bar (App/File/Edit/Format/Window/Help) in code, and an optional
     # MainMenu.json layers additions/mutations/removals on top. An applet made before 6.0
@@ -1960,7 +2110,14 @@ applet_build() {
 
     update_framework "$project_path"
     update_linux_installer "$project_path"
-    update_linux_requires "$project_path"
+    update_linux_dependencies "$project_path"
+    local dependencies_rc=$?
+    if [ "$dependencies_rc" -ne 0 ]; then
+        local ts=$(/bin/date "+%Y-%m-%d %H:%M:%S")
+        ab_log ""
+        ab_log "Build halted - what the applet needs from a Linux system could not be written to its Info.plist. (${ts})"
+        return 1
+    fi
     update_python "$project_path"
 
     update_python_packages "$project_path"

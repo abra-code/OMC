@@ -73,6 +73,13 @@ applet_install_binaries() {
             /bin/cp -Rp "$builder_fw" "$dest_fw"
         fi
     fi
+
+    # Linux: a clone of an applet built by AppletBuilder 6.0 lists what it needs under the older key,
+    # which the install script it just got does not read, and it may never be built before it is used.
+    # A failure is logged by the function; the first build halts on it.
+    if ! ab_on_macos; then
+        update_linux_dependencies "$app_path"
+    fi
 }
 
 # Install Python runtime from AppletBuilder into target applet

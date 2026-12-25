@@ -14,8 +14,9 @@
 #                    version, the Swift release its programs were built with and the Swift runtime
 #                    version they load (6.4: the command-engine-swift-6.4 package, which takes the
 #                    compatible 6.4.x releases), the architecture, the address the packages are
-#                    downloaded from, the libraries the applet loads by name
-#                    (CommandEngineLinuxRequires) and whether it has file services
+#                    downloaded from, what the applet declares it needs from the system
+#                    (CommandAppletLinuxDependencies, a dependency= line each, as its
+#                    install-applet.sh --dependencies prints them) and whether it has file services
 #   packages.sha256  with --packages or --download-checksums: the SHA-256 of each package install.sh
 #                    may use; install.sh refuses a package that does not match
 #   packages/        with --include-packages: those packages themselves, so nothing is downloaded
@@ -220,11 +221,28 @@ if [ -z "$swift_version" ] || [ -z "$runtime_version" ]; then
     exit 1
 fi
 
-# The libraries the applet loads by name (CommandEngineLinuxRequires), for install.sh to install
-# with the packages before anything of the bundle runs
+# What the applet declares it needs from the system (CommandAppletLinuxDependencies), for install.sh to
+# install with the packages before anything of the bundle runs: read by the applet's own
+# install-applet.sh, whose --plan takes the same lines
+dependencies=""
 libraries=""
+applet_script="$bundle/Contents/Linux/install-applet.sh"
+reads_dependencies="$(/usr/bin/grep -c '^declared_dependencies()' -- "$applet_script")"
+declared_type="$("$plister" get type "$info_plist" /CommandAppletLinuxDependencies 2>/dev/null)"
+if [ "$reads_dependencies" != "0" ]; then
+    dependencies="$(/bin/bash "$applet_script" --dependencies "$plister" "$info_plist")"
+    status=$?
+    if [ "$status" -ne 0 ]; then
+        printf 'The applet'"'"'s CommandAppletLinuxDependencies cannot be used (above): correct them in %s\n' "$info_plist" >&2
+        exit 1
+    fi
+elif [ -n "$declared_type" ]; then
+    printf '%s declares CommandAppletLinuxDependencies, which its install-applet.sh, from an older AppletBuilder, does not read: rebuild the applet with a current AppletBuilder\n' "$bundle" >&2
+    exit 1
+fi
+# An applet built by an older AppletBuilder lists sonames alone, under CommandEngineLinuxRequires
 index=0
-while true; do
+while [ "$reads_dependencies" = "0" ]; do
     soname="$("$plister" get value "$info_plist" "/CommandEngineLinuxRequires/$index" 2>/dev/null)"
     status=$?
     if [ "$status" -ne 0 ] || [ -z "$soname" ]; then
@@ -435,6 +453,9 @@ fi
     printf 'architecture=%s\n' "$architecture"
     printf 'release_url=%s\n' "$release_url"
     printf 'libraries=%s\n' "$libraries"
+    if [ -n "$dependencies" ]; then
+        printf '%s\n' "$dependencies" | /usr/bin/sed 's/^/dependency=/'
+    fi
     printf 'file_services=%s\n' "$file_services"
 } > "$folder/install-info"
 status=$?
