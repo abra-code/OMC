@@ -164,7 +164,7 @@ The engine's tools in `$OMC_OMC_SUPPORT_PATH`:
 | `omc_dialog_control`, `omc_next_command`, `plister`, `b64`, `filt`, `loco` | as on macOS, except: `omc_dialog_control`'s `omc_invoke` is macOS only, and `omc_move` on a window does nothing |
 | `defaults` | an applet's own settings, kept as JSON files in `~/.config` ([defaults--help.md](defaults--help.md)) |
 | `open` | opens files, folders and applications with the desktop's defaults ([open--help.md](open--help.md)) |
-| `pasteboard` | named pasteboards only; the general (clipboard) and find pasteboards are macOS only ([pasteboard--help.md](pasteboard--help.md)) |
+| `pasteboard` | named pasteboards are files; `general` is the desktop clipboard, reached through the running applet, on Wayland only while it has a window in front; there is no find pasteboard ([pasteboard--help.md](pasteboard--help.md)) |
 | `alert` | the same options and exit codes, shown as a libadwaita dialog in a window of its own (a separate program, as on macOS: the applet keeps running); `--level` shows no icon, and a `stop` alert with a cancel button shows its OK button in red |
 | `notify` | the same options, sent to the desktop's notification server; it shows the applet's name and icon, `--sound default` plays the desktop's message sound and other sound names play nothing; `--button` and `--user-info` do nothing, as on macOS ([notify--help.md](notify--help.md)) |
 
