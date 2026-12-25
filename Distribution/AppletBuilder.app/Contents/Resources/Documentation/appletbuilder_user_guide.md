@@ -14,7 +14,7 @@ Drop an existing `.app` onto AppletBuilder to open it for editing, or launch App
 | `ActionUI Window` | ActionUI JSON dialog + init script; `ACTIONUI_WINDOW` in Command.json |
 | `ActionUI Web` | ActionUI dialog with embedded WebView |
 
-Fields: **Name** (becomes the executable name, COMMAND_ID prefix, and script prefix), **Bundle ID**, optional icon, Python toggle (installs embedded Python distribution).
+Fields: **Name** (becomes the executable name, COMMAND_ID prefix, and script prefix), **Bundle ID**, optional icon (an Icon Composer `.icon` gives the applet both its macOS and its Linux icon, see [The icon](command_workshop_on_linux.md#the-icon)), Python toggle (installs embedded Python distribution).
 
 AppletBuilder copies the template, renames all files to match the applet name, installs `Command.framework`, codesigns the bundle, and opens the project editor.
 
@@ -31,7 +31,7 @@ Either way the skill is a folder: its SKILL.md refers to the `docs/` and `script
 
 ## Project Editor Tabs
 
-**General** — Applet name, bundle ID, version, minimum OS, icon. Add or edit System Services. Save writes to `Info.plist`. **Allow plain http pages in web views** (macOS) decides whether the applet's web views load `http:` pages: off, as in every applet made from a template (a clone keeps its source's setting), they load `https:` pages, local files and pages served by the same Mac (`http://localhost`); on, they also load plain http from anywhere, which anyone on the network path can read and change, so turn it on only for an applet that has to show such a page. It is the App Transport Security key `NSAllowsArbitraryLoadsInWebContent` in `Info.plist`; an applet made from a template before this checkbox existed has the key, and shows the checkbox on.
+**General** — Applet name, bundle ID, version, minimum OS, icon. Choosing an icon also writes the Linux one, an SVG or a PNG in `Resources`; Build does not, so choose the icon again for an applet that has none for Linux (see [The icon](command_workshop_on_linux.md#the-icon)). Add or edit System Services. Save writes to `Info.plist`. **Allow plain http pages in web views** (macOS) decides whether the applet's web views load `http:` pages: off, as in every applet made from a template (a clone keeps its source's setting), they load `https:` pages, local files and pages served by the same Mac (`http://localhost`); on, they also load plain http from anywhere, which anyone on the network path can read and change, so turn it on only for an applet that has to show such a page. It is the App Transport Security key `NSAllowsArbitraryLoadsInWebContent` in `Info.plist`; an applet made from a template before this checkbox existed has the key, and shows the checkbox on.
 
 **Build & Run** — The applet's Command Engine version (its Command.framework, with the version a build would update it to when AppletBuilder's is newer; an applet built before 6.0 carries Abracode.framework, which its next build replaces with Command.framework and a new executable), codesign identity picker + build log, the buttons that act on the applet (**Build**, **Run**, **Test**, **Integration Test**, and **Show**, which reveals it in the Finder), and, in the second column, the embedded Python version above an **Embedded Python Thinning** group.
 

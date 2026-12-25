@@ -45,7 +45,10 @@ appletbuilder create (--template <name|path> | --clone <App.app>) \
 - `--bundle-id` — `CFBundleIdentifier`; defaults to the remembered prefix + name.
 - `--python` — embed the Python runtime and start from a `<Name>.main.py` script.
 - `--icon <name|path>` — an icon name from `list-icons` (e.g. `Bolt`) or a path to a
-  `.icon`/`.icns`/image; omit to keep the template's icon.
+  `.icon`/`.icns`/`.png`/`.svg`; omit to keep the template's icon. An `.icon` gives the
+  applet both icons: the macOS one (needs Xcode) and an SVG for Linux. An `.svg` or
+  a `.png` is the Linux icon only. For an applet that is already there, `build` makes no icon: see "The
+  icon" in `command_workshop_on_linux.md`.
 - `--identity <id>` — codesigning identity (default ad-hoc `-`). A new applet is always
   signed; the old `--no-codesign` is accepted and ignored.
 

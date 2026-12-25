@@ -17,7 +17,7 @@ Command Workshop (formerly OMC) is a low-code macOS app development engine that 
 ## Prerequisites
 
 1. **AppletBuilder**: Download version 5.0+ from https://github.com/abra-code/OMC/releases — `AppletBuilder.app` is the integrated development studio for building Command Workshop applets
-2. **Xcode**: Required for compiling/installing `.icon` documents into apps
+2. **Xcode**: Required on macOS for compiling/installing `.icon` documents into apps. The Linux icon, an SVG, is made from the same `.icon` without it (see [The icon](command_workshop_on_linux.md#the-icon))
 3. **Git**: For version control (recommended)
 
 > **For AI Agents**: To check the latest Command Workshop release:

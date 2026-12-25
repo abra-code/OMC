@@ -43,7 +43,8 @@ The same applet resources (`Command.json`, scripts, ActionUI JSON) run on Linux.
 - `.sh` and shell commands run with bash in POSIX mode; AppleScript and JavaScript for Automation are macOS only.
 - macOS-only keys: `exe_applescript`, `PASTE_AFTER_EXECUTION`, the Finder-window activation modes, `ACTIVATE_ONLY_IN` / `NEVER_ACTIVATE_IN`, window position keys; `REQUIRED_MAC_OS_*` is ignored.
 - Use `$OMC_APP_DATA_PATH` and the engine's `defaults`, `open` and `pasteboard` tools, never `~/Library/...` paths or macOS commands, and one script serves both systems.
-- The icon is an `.svg` or `.png`; the bundle is not signed.
+- The icon is `Contents/Resources/<CFBundleIconFile>.svg` (or a `.png`), never the `.icns`. Give an applet the SVG: for one of AppletBuilder's own icons copy its `Contents/Resources/Icons/<Name>.svg`, else make one from the applet's `.icon` with AppletBuilder's `icedit compose_linux`. Do not add a PNG when there is an `.icon`. **Build** makes no icon. The command is in `docs/command_workshop_on_linux.md`, "The icon".
+- The bundle is not signed.
 
 Full details: `docs/command_workshop_on_linux.md`.
 

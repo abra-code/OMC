@@ -62,6 +62,7 @@ Edit the bundle's files directly:
 - `Contents/Resources/Command.json` (a legacy applet may have `Command.plist` instead: edit it in its own format, or convert it, see "Command.json" above; never keep both)
 - `Contents/Resources/Scripts/*`
 - `Contents/Resources/Base.lproj/*.json` (ActionUI windows and `MainMenu.json`)
+- `Contents/Resources/<CFBundleIconFile>.svg` (the Linux icon, see "On Linux" above; the macOS icon is the `.icns` with `Assets.car`)
 - `Contents/Resources/Credits.md` (expected - AppletBuilder warns without it: who made the applet, license, what it uses; the engine's About window shows it as Markdown, on macOS and Linux. A `Credits.rtf` is no longer shown: on macOS, Build writes `Credits.md` from it once; check it and delete the RTF)
 
 After editing, run `appletbuilder validate <App.app>` to catch problems.

@@ -98,6 +98,40 @@ AB="$HOME/Applications/AppletBuilder.app/Contents/Resources/Linux"
 
 It builds a copy of the applet (the applet given is not changed), runs its tests (`Tests` beside the applet, or `--tests <folder>`; `--no-tests` skips them), and writes `dist/MyApplet-<version>-linux-<arch>.tar.gz` with its `.sha256`. The version is the applet's `CFBundleShortVersionString`. Run it once on each architecture, or make the other architecture's archive on the same machine with `--engine-from <AppletBuilder.app>`, naming the AppletBuilder of the same release for that architecture, unpacked from its `AppletBuilder-<version>-linux-<arch>.tar.gz`. A build compiles nothing: it copies AppletBuilder's engine into the applet, so the script builds and tests with this machine's engine, then puts in the other one. An applet with programs or libraries of its own, such as an embedded Python or a helper tool, is refused, since those are built for one architecture. The other architecture's programs do not run during this, so try that archive on such a machine before publishing it. The same script in the macOS AppletBuilder makes the Linux archives on a Mac: there `--engine-from` is required and names the Linux AppletBuilder of the archive's architecture; the applet is built and tested on macOS, then given that AppletBuilder's Linux engine. The engine must be a release build: an applet built with a debug engine is refused. `make-applet-archive.sh` in the same folder makes an archive from an applet built already; with `--packages <folder> --include-packages` it puts the packages themselves into the archive, for machines without network access.
 
+## The icon
+
+On Linux an applet's icon is `Contents/Resources/<CFBundleIconFile>.svg`, or a `.png` of at most 512 pixels when there is no SVG. `.icns` and `Assets.car` are for macOS and are not used. Prefer the SVG: it is sharp at every size, and small.
+
+AppletBuilder writes the icon when you create an applet with one, and when you choose one in the General tab, on macOS as well as on Linux. **Build does not make it.** What the Linux applet gets depends on the file you choose:
+
+| Chosen file | Linux icon |
+|---|---|
+| Icon Composer `.icon` | A flat SVG: the icon's own background and layers on a Linux tile |
+| `.svg` | That SVG |
+| `.icns` or `.png` | A PNG |
+
+On macOS an `.svg` or a `.png` becomes only the Linux icon; the Mac icon stays as it was.
+
+So one `.icon` gives an applet both its macOS and its Linux icon. AppletBuilder's own icons come with their SVG.
+
+### An applet made before it had a Linux icon
+
+Choose its `.icon` again in the General tab (on macOS this needs Xcode, which compiles the macOS icon), or make only the SVG with the `icedit` tool that is in AppletBuilder. It needs neither Xcode nor macOS:
+
+```sh
+AB=/Applications/AppletBuilder.app/Contents    # on Linux: "$HOME/Applications/AppletBuilder.app/Contents"
+"$AB/Library/Python/bin/python3" -B "$AB/Library/icedit/icedit" compose_linux MyApplet.icon \
+    --output MyApplet.app/Contents/Resources/MyApplet.svg
+```
+
+The SVG has to have the name in `CFBundleIconFile`. For one of AppletBuilder's own icons, copy `Contents/Resources/Icons/<Name>.svg` from AppletBuilder. On macOS sign the applet again afterward: **Build** does.
+
+A layer that is an image in the `.icon` stays an image inside the SVG, so the file is larger, and sharp only up to that image's size.
+
+### The tile
+
+Without other settings the icon gets the standard rounded tile in its own background color, with a darker lower edge. [ICEdit](https://github.com/abra-code/ICEditApp) shows this Linux look and can change the tile; so can `icedit` (`linux_templates`, `set_linux_template`, `set_linux_fill`, `set_linux_side`). The settings are kept in the `.icon`, in `linux.json`, and AppletBuilder uses them. Icon Composer removes that file when it saves the icon.
+
 ## The applet bundle
 
 The bundle has the macOS layout, with the executable in `Contents/Linux` instead of `Contents/MacOS`:
@@ -113,7 +147,7 @@ MyApplet.app/
     Library/                       embedded Python, Python packages (optional)
 ```
 
-- **Icon:** `CFBundleIconFile` names an `.svg` or a `.png` (at most 512 pixels) in `Resources`; `.icns` is not used. AppletBuilder writes one when you choose the applet's icon, on macOS as well: for an Icon Composer `.icon` a flat SVG with the icon's own colors and layers on a Linux tile, for an `.icns` or a `.png` a PNG. [ICEdit](https://github.com/abra-code/ICEditApp) shows that SVG in its Linux look and can change the tile; the settings are in the `.icon`, and AppletBuilder uses them.
+- **Icon:** `CFBundleIconFile` names an `.svg` or a `.png` in `Resources`; see [The icon](#the-icon).
 - **No signing:** a Linux applet is not code signed, notarized or thinned.
 - **One system per bundle:** the engine in `Frameworks` is built for one system. To move an applet between macOS and Linux, copy the bundle and build it with AppletBuilder on the other system: the build replaces the other system's executable, engine and embedded Python with its own, and lists any other program in the applet that was built for the other system (the applet's own helpers, compiled Python modules), which the author rebuilds. Commands, scripts and windows need no change unless they use a macOS-only feature listed below.
 - **Embedded Python** is a Linux build, in `Contents/Library/Python`, as on macOS.
@@ -185,7 +219,7 @@ The [services reference](omc_services_reference.md) describes the `NSServices` e
 
 AppletBuilder is the same application, with its embedded Python built for Linux. What differs:
 
-- **Build** skips signing, notarization, quarantine removal and thinning; it writes the icon as an SVG or a PNG, the Info.plist as XML, and `CommandAppletLinuxDependencies`. The Build & Run pane has **Add To Desktop** in place of the signing rows; Min macOS is not shown.
+- **Build** skips signing, notarization, quarantine removal and thinning; it writes the Info.plist as XML and `CommandAppletLinuxDependencies`. It warns when the applet has no Linux icon but does not make one (see [The icon](#the-icon)). The Build & Run pane has **Add To Desktop** in place of the signing rows; Min macOS is not shown.
 - **Open** uses a folder chooser: choose the `.app` folder.
 - **External editor:** the default is the system's default application for the file.
 - The `appletbuilder` command-line tool (`Contents/Resources/Agents/appletbuilder`) works the same; `build --thin` is skipped.
