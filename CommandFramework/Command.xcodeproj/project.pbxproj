@@ -55,6 +55,7 @@
 		1D560A1B2F8000000000002A /* OMCObjCInvoke.mm in Sources */ = {isa = PBXBuildFile; fileRef = 1D560A1B2F80000000000029 /* OMCObjCInvoke.mm */; };
 		1D560A1B2F8000000000002D /* OMCActionUIDocumentLookup.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 1D560A1B2F8000000000002B /* OMCActionUIDocumentLookup.cpp */; };
 		1D560A1B2F80000000000030 /* OMCActionUIControls.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 1D560A1B2F8000000000002E /* OMCActionUIControls.cpp */; };
+		1D6100012F90000000000001 /* OMCActionUIDeclaredMaximum.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 1D6100012F90000000000002 /* OMCActionUIDeclaredMaximum.cpp */; };
 		1D560A1B2F80000000000033 /* OMCDialogControlDispatch.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 1D560A1B2F80000000000031 /* OMCDialogControlDispatch.cpp */; };
 		1D560A1B2F80000000000036 /* OMCActionUIWindow.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 1D560A1B2F80000000000035 /* OMCActionUIWindow.cpp */; };
 		1D560A1B2F80000000000039 /* OMCURLParse.cpp in Sources */ = {isa = PBXBuildFile; fileRef = 1D560A1B2F80000000000037 /* OMCURLParse.cpp */; };
@@ -427,6 +428,8 @@
 		1D560A1B2F8000000000002C /* OMCActionUIDocumentLookup.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = OMCActionUIDocumentLookup.h; sourceTree = "<group>"; };
 		1D560A1B2F8000000000002E /* OMCActionUIControls.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = OMCActionUIControls.cpp; sourceTree = "<group>"; };
 		1D560A1B2F8000000000002F /* OMCActionUIControls.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = OMCActionUIControls.h; sourceTree = "<group>"; };
+		1D6100012F90000000000002 /* OMCActionUIDeclaredMaximum.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = OMCActionUIDeclaredMaximum.cpp; sourceTree = "<group>"; };
+		1D6100012F90000000000003 /* OMCActionUIDeclaredMaximum.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = OMCActionUIDeclaredMaximum.h; sourceTree = "<group>"; };
 		1D560A1B2F80000000000031 /* OMCDialogControlDispatch.cpp */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.cpp.cpp; path = OMCDialogControlDispatch.cpp; sourceTree = "<group>"; };
 		1D560A1B2F80000000000032 /* OMCDialogControlDispatch.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = OMCDialogControlDispatch.h; sourceTree = "<group>"; };
 		1D560A1B2F80000000000034 /* OMCActionUIWindow.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = OMCActionUIWindow.h; sourceTree = "<group>"; };
@@ -984,6 +987,8 @@
 				1D560A1B2F8000000000002C /* OMCActionUIDocumentLookup.h */,
 				1D560A1B2F8000000000002E /* OMCActionUIControls.cpp */,
 				1D560A1B2F8000000000002F /* OMCActionUIControls.h */,
+				1D6100012F90000000000002 /* OMCActionUIDeclaredMaximum.cpp */,
+				1D6100012F90000000000003 /* OMCActionUIDeclaredMaximum.h */,
 				1D560A1B2F80000000000031 /* OMCDialogControlDispatch.cpp */,
 				1D560A1B2F80000000000032 /* OMCDialogControlDispatch.h */,
 				1D560A1B2F80000000000037 /* OMCURLParse.cpp */,
@@ -1395,6 +1400,7 @@
 				1D0A1B2C2F75000000000102 /* OMCActionUIModelLifetime.cpp in Sources */,
 				1D560A1B2F8000000000002D /* OMCActionUIDocumentLookup.cpp in Sources */,
 				1D560A1B2F80000000000030 /* OMCActionUIControls.cpp in Sources */,
+				1D6100012F90000000000001 /* OMCActionUIDeclaredMaximum.cpp in Sources */,
 				1D560A1B2F80000000000033 /* OMCDialogControlDispatch.cpp in Sources */,
 				1D560A1B2F80000000000039 /* OMCURLParse.cpp in Sources */,
 				1D560A1B2F8000000000003C /* OMCAppLifecycle.cpp in Sources */,

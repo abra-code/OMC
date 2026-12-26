@@ -7,7 +7,8 @@
 //  applet's menu (EntryPoints/Linux/OMCAppletMenu.cpp), chosen as a click would, and the
 //  clipboard and host info (OMCClipboard.cpp, OMCHostInfo.cpp), forgetting a closed window's
 //  ActionUI model (OMCActionUIModels.cpp), the ActionUI add-ons (OMCActionUIAddOns.cpp), and the
-//  About window (OMCAboutWindow.cpp), opened from the menu and from app bundles made for it. The
+//  About window (OMCAboutWindow.cpp), opened from the menu and from app bundles made for it, and
+//  which windows keep their height or width (OMCWindowHost.cpp; the drags themselves need a mouse). The
 //  program runs its own AdwApplication in the desktop session and answers each one itself, as a
 //  person would: it finds the dialog among the application's windows and clicks a button (or
 //  closes it, or picks files in GTK's file chooser), from a timer set before the call, which
@@ -34,6 +35,8 @@
 #include "OMCActionUIAddOns.h"
 #include "OMCHostInfo.h"
 #include "OMCAboutWindow.h"
+#include "OMCActionUIDeclaredMaximum.h"
+#include "OMCWindowHost.h"
 #include "OMCEngineBundle.h"
 #include "OMCConstants.h"
 #include "ACFString.h"
@@ -1317,6 +1320,110 @@ RunAboutChecks(GApplication *inApp)
 	g_free(removeCommand);
 }
 
+// Which of its sides a window keeps when it is resized by its edges, "height", "width", "both" (not
+// resizable) or "none", its height when it opened, and its size after omc_resize 700 500
+struct KeptSides
+{
+	std::string	sides;
+	int			openedHeight {0};
+	int			resizedWidth {0};
+	int			resizedHeight {0};
+};
+
+KeptSides
+OpenWithFrame(const std::string &inFolder, const std::string &inFrameKey, const std::string &inFrame, const char *inChildren)
+{
+	KeptSides outKept;
+	std::string path = inFolder + "/window.json";
+	std::string json = "{\"type\": \"VStack\", \"properties\": {\"" + inFrameKey + "\": " + inFrame + "}, \"children\": [" + inChildren + "]}";
+	if(!g_file_set_contents(path.c_str(), json.c_str(), -1, nullptr))
+		return outKept;
+	CFObj<CFURLRef> url(CFURLCreateFromFileSystemRepresentation(kCFAllocatorDefault, (const UInt8 *)path.c_str(), (CFIndex)path.size(), false));
+	OMCHostedWindowSpec spec;
+	spec.documentURL = url;
+	spec.contentSpansTitlebar = true;
+	spec.sizeLimitsFromDocument = true;
+	std::unique_ptr<OMCHostedWindow> hosted = OMCCreateHostedWindow(spec, nullptr);
+	if(hosted == nullptr)
+		return outKept;
+	hosted->Show();
+	Pump(500);
+	GtkWidget *window = GTK_WIDGET(hosted->GetNativeWindow());
+	bool hasPress = false;
+	bool hasCursor = false;
+	GListModel *controllers = gtk_widget_observe_controllers(window);
+	for(guint i = 0; i < g_list_model_get_n_items(controllers); i++)
+	{
+		GtkEventController *controller = GTK_EVENT_CONTROLLER(g_list_model_get_item(controllers, i));
+		const char *name = gtk_event_controller_get_name(controller);
+		hasPress = hasPress || (g_strcmp0(name, "omc-one-way-resize") == 0);
+		hasCursor = hasCursor || (g_strcmp0(name, "omc-one-way-resize-cursor") == 0);
+		g_object_unref(controller);
+	}
+	g_object_unref(controllers);
+
+	outKept.openedHeight = gtk_widget_get_height(window);
+	hosted->SetLayoutSize(700, 500);
+	Pump(500);
+	outKept.resizedWidth = gtk_widget_get_width(window);
+	outKept.resizedHeight = gtk_widget_get_height(window);
+	if(!gtk_window_get_resizable(GTK_WINDOW(window)))
+		outKept.sides = "both";
+	else if(hasPress != hasCursor)
+		outKept.sides = "one controller of two";
+	else if(!hasPress)
+		outKept.sides = "none";
+	else
+		outKept.sides = (outKept.resizedHeight == outKept.openedHeight) ? "height" : "width";
+	return outKept;
+}
+
+void
+RunKeptSidesChecks()
+{
+	char *made = g_dir_make_tmp("omc-kept-sides-XXXXXX", nullptr);
+	if(made == nullptr)
+	{
+		Check("a folder for the window documents", false);
+		return;
+	}
+	std::string folder = made;
+	g_free(made);
+	const char *flexible = R"({"type": "Text", "properties": {"text": "Kept"}}, {"type": "Spacer"})";
+	const char *natural = R"({"type": "Text", "properties": {"text": "Natural"}})";
+	const std::string fixedHeight = R"({"minWidth": 300, "maxWidth": "infinity", "minHeight": 160, "maxHeight": 160})";
+	const std::string fixedWidth = R"({"minWidth": 400, "maxWidth": 400, "minHeight": 160, "maxHeight": "infinity"})";
+	auto describe = [](const KeptSides &inKept) {
+		return inKept.sides + ", opened " + std::to_string(inKept.openedHeight) + " high, resized " + std::to_string(inKept.resizedWidth) + " x " + std::to_string(inKept.resizedHeight);
+	};
+
+	KeptSides kept = OpenWithFrame(folder, "frame", fixedHeight, flexible);
+	Check("the same minimum and maximum height: the window keeps its height", kept.sides == "height", describe(kept));
+	Check("and it opens at that height", (kept.openedHeight >= 200) && (kept.openedHeight < 230), describe(kept)); // 160 and the header bar
+	Check("and omc_resize changes its width only", kept.resizedWidth == 700, describe(kept));
+	kept = OpenWithFrame(folder, "frame:linux", fixedHeight, flexible);
+	Check("a frame for Linux counts", kept.sides == "height", describe(kept));
+	kept = OpenWithFrame(folder, "frame:macos", fixedHeight, flexible);
+	Check("a frame for macOS does not", kept.sides == "none", describe(kept));
+	kept = OpenWithFrame(folder, "frame", fixedWidth, flexible);
+	Check("the same minimum and maximum width: the window keeps its width",
+			(kept.sides == "width") && (kept.resizedWidth == 400) && (kept.resizedHeight > 500), describe(kept));
+	kept = OpenWithFrame(folder, "frame", R"({"minWidth": 300, "maxWidth": "infinity", "minHeight": 160, "maxHeight": 240})", flexible);
+	Check("a maximum height above the minimum keeps nothing", kept.sides == "none", describe(kept));
+	kept = OpenWithFrame(folder, "frame", R"({"minWidth": 300, "maxWidth": "infinity"})", natural);
+	Check("a natural height is not a declared one", kept.sides == "none", describe(kept));
+	kept = OpenWithFrame(folder, "frame", R"({"width": 300, "height": 160})", flexible);
+	Check("an exact size makes a window that is not resizable", kept.sides == "both", describe(kept));
+
+	std::string path = folder + "/window.json";
+	CFObj<CFURLRef> url(CFURLCreateFromFileSystemRepresentation(kCFAllocatorDefault, (const UInt8 *)path.c_str(), (CFIndex)path.size(), false));
+	(void)g_file_set_contents(path.c_str(), R"({"type": "VStack", "properties": {"frame": {"width": 300, "minHeight": 160}}})", -1, nullptr);
+	OMCDeclaredMaximum declared = OMCGetActionUIDeclaredMaximum(url, {CFSTR("linux")});
+	Check("a frame ActionUI ignores declares no maximum", !declared.width && !declared.height);
+	(void)g_unlink(path.c_str());
+	(void)g_rmdir(folder.c_str());
+}
+
 } // namespace
 
 int
@@ -1351,6 +1458,7 @@ main(int argc, char *argv[])
 			RunModelChecks(inApp);
 			RunAddOnChecks(inApp);
 			RunAboutChecks(inApp);
+			RunKeptSidesChecks();
 		}
 		g_application_release(inApp);
 		g_application_quit(inApp);

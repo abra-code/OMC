@@ -66,7 +66,9 @@ struct OMCHostedWindowSpec
 	// or is given are those of the area below the titlebar, as in a SwiftUI window
 	bool				contentSpansTitlebar {false};
 	// The window's minimum and maximum size are the document's, and a document whose minimum and
-	// maximum are the same makes a window of fixed size, which the user cannot resize
+	// maximum are the same makes a window of fixed size, which the user cannot resize. A maximum in one
+	// direction is held when the document's root frame declares it (OMCActionUIDeclaredMaximum.h); on
+	// Linux only when it is the same as the minimum, and only for resizing with the mouse at the edges
 	bool				sizeLimitsFromDocument {false};
 	// false: the destructor leaves the document's model to the caller (the command windows remove it
 	// when their last command ends, OMCActionUIModelLifetime.h)

@@ -287,7 +287,9 @@ Nib (Interface Builder) dialogs are no longer supported: since 6.0 a command wit
 >
 > **Window types**: `floating` and `global_floating` create an `NSPanel` with the utility window appearance (small title bar). `floating` uses `NSFloatingWindowLevel` and hides when the app is deactivated. `global_floating` uses `kCGUtilityWindowLevel` and remains visible even when the app is not active. These match the behavior of `OUTPUT_WINDOW_SETTINGS` window types.
 >
-> **Window size**: the `frame` of the JSON's root view sets the window's limits. `minWidth` and `minHeight` are its smallest size; a number for `maxWidth` or `maxHeight` is its largest (macOS, in versions after 6.0.1; GTK windows on Linux have no maximum size). For a window the user can make wider but not taller, give `minHeight` and `maxHeight` the same number and `maxWidth` `"infinity"`. An exact `width` and `height` make a window that cannot be resized. The largest size also limits `omc_resize`, and it is read when the window opens: changing the root view's `frame` later does not change it.
+> **Window size**: the `frame` of the JSON's root view sets the window's limits. `minWidth` and `minHeight` are its smallest size; a number for `maxWidth` or `maxHeight` is its largest (in versions after 6.0.1). For a window the user can make wider but not taller, give `minHeight` and `maxHeight` the same number and `maxWidth` `"infinity"`. An exact `width` and `height` make a window that cannot be resized. The largest size also limits `omc_resize`, and it is read when the window opens: changing the root view's `frame` later does not change it.
+>
+> **On Linux** GTK windows have no maximum size. A height or width whose smallest and largest sizes are the same stays as it is when the window is resized with the mouse at its edges and by `omc_resize`; the desktop's own resizing (its shortcuts, a modifier key with the mouse, tiling, maximizing) can still change it, so lay the content out to take extra space. A largest size above the smallest one has no effect.
 
 ---
 
