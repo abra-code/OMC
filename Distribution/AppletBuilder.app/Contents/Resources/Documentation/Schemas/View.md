@@ -11,10 +11,14 @@ JSON schema and usage documentation for `View`.
    "properties": {
      "padding": 10.0,      // Optional: Double for padding around the view, string "default" or EdgeInsets dictionary {"top": 10, "bottom": 10, "leading": 5, "trailing": 5}
      "hidden": false,      // Optional: Boolean to hide the view - SwiftUI's .hidden(): invisible and non-interactive,
-                           //   but STILL LAID OUT, so its space is reserved. Same on all four hosts; there is no
-                           //   collapse semantic (overlay panels in a ZStack and hide all but one to swap views).
+                           //   but STILL LAID OUT, so its space is reserved, on every platform. To leave no gap, use "collapsed".
                            //   The whole view hides: its background, border, overlay and shadow too.
-                           //   Inside a toolbar it instead removes the item entirely on Android and Web.
+                           //   Inside a toolbar it instead removes the item entirely (on Apple from iOS 26.4 and macOS 15; before, its slot stays, empty).
+     "collapsed": false,   // Optional: Boolean to take the view out of the layout, as if it were not in the ActionUI JSON: no space, no
+                           //   spacing, no row or cell, nothing drawn, read or tapped. Its id still works: set its value and
+                           //   properties at any time, and set "collapsed" to false to show it in its place.
+                           //   For a control that does not apply right now, prefer "disabled" with a "help" saying why: the
+                           //   screen then keeps its shape. Collapse what has no meaning then, such as an error with no text.
      "foregroundStyle": "blue", // Optional: SwiftUI color (e.g., "red", "blue") or semantic style for text/content tint, resolved via foregroundStyle
      "tint": "red",        // Optional: SwiftUI color for tinting interactive controls (buttons, toggles, sliders, etc.), resolved via tint
      "font": "body",       // Optional: String for named text style (e.g., "title", "body") or font name (e.g., "Menlo"),
@@ -135,10 +139,12 @@ JSON schema and usage documentation for `View`.
      "controlSize": "regular", // Optional: "mini", "small", "regular", "large", "extraLarge"; no default (system default)
      "labelsHidden": true,  // Optional: Boolean to hide labels on child views (e.g., within LabeledContent/Form); defaults to false
      "disabled": false,     // Optional: Boolean to disable user interaction
-     "help": "Run action",  // Optional: String for help tooltip 
-     "accessibilityLabel": "View", // Optional: Accessibility label for VoiceOver
-     "accessibilityHint": "Base view", // Optional: Accessibility hint for VoiceOver
-     "accessibilityHidden": false, // Optional: Boolean to hide view from VoiceOver
+     "help": "Run action",  // Optional: String for a tooltip under the pointer (none on iOS; on Android, a long press on a disabled view
+                           //   shows it). A screen reader says it for a view with no accessibilityHint, and after the hint of a view
+                           //   whose own "disabled" is true, so a disabled control can say why it is disabled.
+     "accessibilityLabel": "View", // Optional: String a screen reader (VoiceOver, TalkBack, Orca, Narrator) says for the view, in place of its own text
+     "accessibilityHint": "Base view", // Optional: String a screen reader says after the label: what the view does
+     "accessibilityHidden": false, // Optional: Boolean to hide the view, and all it holds, from screen readers; it is still drawn and can be tapped
      "accessibilityIdentifier": "view_1", // Optional: String for UI testing identifier
      "shadow": {           // Optional: Dictionary for shadow styling
        "color": "black",   // Optional: SwiftUI color or hex, defaults to SwiftUI's shadow color, black at 33% opacity

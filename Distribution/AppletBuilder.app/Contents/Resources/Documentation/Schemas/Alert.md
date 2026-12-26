@@ -51,6 +51,8 @@ ActionUISwift.presentConfirmationDialog(
 )
 ```
 
+From iOS 26 the dialog is a popover on iPhone too, as on iPad, and a popover leaves out the button with the `.cancel` role: the user cancels with a tap outside, which fires no action. Give a choice the user must see, such as "Not now", no role.
+
 ---
 
 ## Dismiss

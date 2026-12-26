@@ -1,0 +1,29 @@
+{
+  "type": "AdaptiveView",
+  "layouts": [
+    {
+      "name": "wide",
+      "when": [
+        { "minWidth": 480, "orientation": "landscape" },
+        { "minWidth": 600 }
+      ],
+      "content": {
+        "type": "HStack",
+        "children": [
+          { "type": "Text", "properties": { "text": "Side" } },
+          { "type": "Text", "properties": { "text": "by side" } }
+        ]
+      }
+    },
+    {
+      "name": "narrow",
+      "content": {
+        "type": "VStack",
+        "children": [
+          { "type": "Text", "properties": { "text": "One" } },
+          { "type": "Text", "properties": { "text": "below the other" } }
+        ]
+      }
+    }
+  ]
+}

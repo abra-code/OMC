@@ -24,6 +24,7 @@
       ]
     },
     "hidden": { "types": ["boolean"], "required": false, "description": "Hide the view (SwiftUI .hidden()): invisible and non-interactive, but still laid out - its space is reserved" },
+    "collapsed": { "types": ["boolean"], "required": false, "description": "Take the view out of the layout, as if it were not in the ActionUI JSON: no space, spacing, row or cell. Its id still works" },
     "foregroundStyle": { "types": ["string"], "required": false, "description": "SwiftUI color, hex, or semantic style" },
     "tint": { "types": ["string"], "required": false, "description": "Color tint for interactive controls" },
     "font": {

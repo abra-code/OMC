@@ -12,6 +12,7 @@
 {"title": "LazyVGrid", "tag": "LazyVGrid"},
 {"title": "LazyHStack", "tag": "LazyHStack"},
 {"title": "LazyVStack", "tag": "LazyVStack"},
+{"title": "AdaptiveView", "tag": "AdaptiveView"},
 {"title": "Spacer", "tag": "Spacer"},
 {"title": "Divider", "tag": "Divider"},
 {"title": "Color", "tag": "Color"},

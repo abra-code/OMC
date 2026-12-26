@@ -1,0 +1,33 @@
+{
+  "type": "AdaptiveView",
+  "description": "Shows one of several layouts, chosen by the size of the space it is given: the first whose conditions hold, or the last one. Fills all available space, as GeometryReader does. The same id in two layouts is the same element, with one value, one set of rows and one set of states.",
+  "id": { "policy": "optional" },
+  "inheritsViewProperties": true,
+  "topLevelKeys": ["layouts"],
+  "layouts": {
+    "required": true,
+    "alternatives": true,
+    "description": "The layouts to choose from, in order. Not elements themselves: each holds one in 'content'",
+    "properties": {
+      "name": { "types": ["string"], "required": true, "description": "The element's value while this layout is shown; another one for each layout" },
+      "when": {
+        "types": ["object", "array"],
+        "itemTypes": ["object"],
+        "required": false,
+        "description": "The sizes this layout is for: one condition, in which everything must hold, or an array of them of which one is enough. Without it the layout is for every size, so it goes last",
+        "properties": {
+          "minWidth":    { "types": ["number"], "description": "Points; the limit itself is included" },
+          "maxWidth":    { "types": ["number"], "description": "Points; the limit itself is included" },
+          "minHeight":   { "types": ["number"], "description": "Points; the limit itself is included" },
+          "maxHeight":   { "types": ["number"], "description": "Points; the limit itself is included" },
+          "orientation": { "types": ["string"], "enum": ["landscape", "portrait"], "description": "landscape: wider than high; portrait: all else, a square too" }
+        }
+      },
+      "content": { "types": ["object"], "element": true, "required": true, "description": "The view this layout shows; centered when it is smaller than the space" }
+    }
+  },
+  "ownProperties": {},
+  "observable": {
+    "value": { "types": ["string"], "readOnly": true, "description": "The name of the layout shown; none before the element has a size. Read-only. valueChangeActionID fires when it changes" }
+  }
+}

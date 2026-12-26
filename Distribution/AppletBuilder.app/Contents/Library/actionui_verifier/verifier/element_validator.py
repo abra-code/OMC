@@ -7,7 +7,7 @@ import re
 
 from .errors import ValidationIssue
 from .schema_loader import SchemaLoader
-from .property_validator import validate_property
+from .property_validator import validate_property, _validate_object_props
 from .platform_filter import (
     ALL_PLATFORMS,
     split_platform_suffix,
@@ -35,7 +35,7 @@ _ANNOTATION_KEYS = {"description", "note", "comment", "info"}
 # Boolean properties that an element inside a data-driven "template" may give as a
 # string: the runtime reads them from the row after substituting the $N column
 # references ("true" or "1" is on, "false", "0" or empty is off).
-_ROW_BOOL_KEYS = {"isOn", "disabled", "hidden"}
+_ROW_BOOL_KEYS = {"isOn", "disabled", "hidden", "collapsed"}
 
 # Exactly one column reference, the form of "isOn" that lets a Toggle in a template
 # write its state back into its row. "$0" (all columns) does not name one column.
@@ -209,6 +209,19 @@ class ElementValidator:
         for s in type_schemas:
             allowed_top |= set(s.get("topLevelKeys", []))
 
+        # Keys whose value is a list of alternatives, each holding an element: AdaptiveView's layouts.
+        alternatives: dict[str, dict] = {}
+        for s in type_schemas:
+            for key in s.get("topLevelKeys", []):
+                spec = s.get(key)
+                if isinstance(spec, dict) and spec.get("alternatives") is True:
+                    alternatives[key] = spec
+        for key in sorted(alternatives):
+            if key not in expanded:
+                issues.append(ValidationIssue("error", path, f"required key '{key}' is missing"))
+        if _in_template and alternatives:
+            issues.append(ValidationIssue("warning", path, f"{type_label} shows nothing in a template"))
+
         for base in expanded:
             if base not in allowed_top:
                 issues.append(ValidationIssue(
@@ -251,7 +264,8 @@ class ElementValidator:
                 for suffix, children in variants:
                     child_label = f"{path}{sep}{format_suffix_label(child_key, suffix)}"
                     issues += self._validate_subview_value(
-                        children, child_label, seen_ids, _in_template or child_key == "template")
+                        children, child_label, seen_ids, _in_template or child_key == "template",
+                        alternatives.get(child_key))
                 continue
             # Platform variants of one subview key (`children`, `children:ios`)
             # never survive together at runtime, so the same id may appear in
@@ -262,7 +276,8 @@ class ElementValidator:
                 child_label = f"{path}{sep}{format_suffix_label(child_key, suffix)}"
                 variant_ids = set(ids_before)
                 issues += self._validate_subview_value(
-                    children, child_label, variant_ids, _in_template or child_key == "template")
+                    children, child_label, variant_ids, _in_template or child_key == "template",
+                    alternatives.get(child_key))
                 seen_ids |= variant_ids
 
         return issues
@@ -287,8 +302,104 @@ class ElementValidator:
                 merged[key] = {**spec, "required": False}
         return merged
 
+    def _validate_alternatives(self, val, spec: dict, path: str, seen_ids: set,
+                               in_template: bool) -> list[ValidationIssue]:
+        """AdaptiveView's layouts: objects with a name, conditions and one element each. Only
+        one layout is shown at a time, so an id may be in several of them: it is then one
+        element, whose types must not have values of different kinds. Mirrors
+        validateAlternatives in the Swift verifier."""
+        if not isinstance(val, list) or not val:
+            return [ValidationIssue("error", path, "must be an array of at least one layout")]
+        issues: list[ValidationIssue] = []
+        ids_before = set(seen_ids)
+        names: set[str] = set()
+        type_by_id: dict[int, str] = {}
+        condition_spec = spec.get("properties", {}).get("when", {})
+
+        def check_content(node: dict, node_path: str) -> list[ValidationIssue]:
+            # Platform variants of "content" never survive together either: each is
+            # checked against the ids outside the layouts only.
+            ids = set(ids_before)
+            found = self.validate(node, node_path, ids, _is_root=False, _in_template=in_template)
+            seen_ids.update(ids)
+            return found
+
+        for index, layout in enumerate(val):
+            ipath = f"{path}[{index}]"
+            if not isinstance(layout, dict):
+                issues.append(ValidationIssue("error", ipath, "layout must be an object"))
+                continue
+            if self._target_platform is not None:
+                issues += _expand_suffixed_keys(layout, ipath)[1]
+                layout = self._selected(layout)
+            issues += _validate_object_props(layout, spec, ipath, check_content)
+            for key in sorted(layout):
+                if split_platform_suffix(key)[0] == "when" and isinstance(layout[key], list):
+                    for position, condition in enumerate(layout[key]):
+                        if isinstance(condition, dict):
+                            issues += _validate_object_props(condition, condition_spec, f"{ipath}.{key}[{position}]", None)
+            name = layout.get("name")
+            if isinstance(name, str):
+                if not name:
+                    issues.append(ValidationIssue("error", f"{ipath}.name", "a layout's name must not be empty"))
+                elif name in names:
+                    issues.append(ValidationIssue("error", f"{ipath}.name", f"duplicate layout name '{name}'"))
+                names.add(name)
+            if index < len(val) - 1 and not any(split_platform_suffix(k)[0] == "when" for k in layout):
+                issues.append(ValidationIssue(
+                    "warning", ipath,
+                    "a layout without 'when' is for every size: the layouts after it are never shown"
+                ))
+            types: dict[int, str] = {}
+            self._collect_types(layout.get("content"), types)
+            for el_id, el_type in sorted(types.items()):
+                other = type_by_id.setdefault(el_id, el_type)
+                kinds, other_kinds = self._value_kinds(el_type), self._value_kinds(other)
+                if kinds is not None and other_kinds is not None and kinds != other_kinds:
+                    issues.append(ValidationIssue(
+                        "error", f"{ipath}.content",
+                        f"id {el_id} is a {el_type} here and a {other} in another layout: "
+                        "their values differ in kind, so they cannot share an id"
+                    ))
+        return issues
+
+    def _selected(self, obj: dict) -> dict:
+        """The keys that survive on the target platform, without their suffixes."""
+        result = {}
+        for base, variants in _expand_suffixed_keys(obj, "")[0].items():
+            winner = select_variant(variants, self._target_platform)
+            if winner is not None:
+                result[base] = winner[1]
+        return result
+
+    def _collect_types(self, value, types: dict) -> None:
+        """The type of each element with an id in `value` and below. Without a target
+        platform, ids and types given per platform are left out."""
+        if isinstance(value, list):
+            for item in value:
+                self._collect_types(item, types)
+        elif isinstance(value, dict):
+            if self._target_platform is not None:
+                value = self._selected(value)
+            el_id, el_type = value.get("id"), value.get("type")
+            if isinstance(el_id, int) and not isinstance(el_id, bool) and el_id > 0 and isinstance(el_type, str):
+                types[el_id] = el_type
+            # Sorted, as the Swift verifier walks it: a later find of an id wins.
+            for key in sorted(value):
+                if split_platform_suffix(key)[0] not in ("properties", "template"):
+                    self._collect_types(value[key], types)
+
+    def _value_kinds(self, type_name: str) -> list | None:
+        """The JSON types of an element type's value. None: it has none."""
+        schema = self._loader.element_schema(type_name) or {}
+        value = schema.get("observable", {}).get("value")
+        return value.get("types") if isinstance(value, dict) else None
+
     def _validate_subview_value(self, val, child_path: str, seen_ids: set,
-                                in_template: bool = False) -> list[ValidationIssue]:
+                                in_template: bool = False,
+                                alternatives: dict | None = None) -> list[ValidationIssue]:
+        if alternatives is not None:
+            return self._validate_alternatives(val, alternatives, child_path, seen_ids, in_template)
         issues: list[ValidationIssue] = []
         if isinstance(val, list):
             for i, child in enumerate(val):

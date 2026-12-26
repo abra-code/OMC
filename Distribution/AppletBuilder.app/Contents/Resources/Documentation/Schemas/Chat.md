@@ -18,8 +18,9 @@ JSON schema and usage documentation for `Chat` (ActionUIChat add-on).
                                           //   the messaging-app layout for person-to-person / group chat.
        "showRoleLabels": true,            //   Show a small role label above each message; default true.
        "theme": "auto",                   //   "auto" | "light" | "dark"; default "auto".
-       "showTimestamps": true,            //   Time caption under a run + day separators; default true in "dual",
-                                          //   false in "single". Renders only on items that carry a timestamp.
+       "showTimestamps": true,            //   Time caption under a run; default true in "dual", false in "single".
+                                          //   Renders only on items that carry a timestamp. The separators between
+                                          //   days, in "dual", stay without it.
        "showAvatars": false,              //   Sender avatar (initials disc when none resolves) beside incoming
                                           //   messages; default false (opt-in).
        "showDeliveryStatus": true         //   Delivery caption (Sending / Sent / Delivered / Read, Failed w/ retry)
@@ -116,9 +117,10 @@ JSON schema and usage documentation for `Chat` (ActionUIChat add-on).
                                                    "transport": ["baseURL": "http://127.0.0.1:8080/v1"]])
  The value under states["config"] is the WHOLE object below (not a document field, not split across keys):
  {
-   "protocol": "local",                  // Transport selector. "local" (default) is built in and streams a
-                                         //           scripted reply. Every other protocol is provided by a separate
-                                         //           transport module the host links and registers; the umbrella
+   "protocol": "local",                  // Transport selector. "local" (default) and "local-p2p" are
+                                         //           built in: "local" streams a scripted reply, "local-p2p" plays a
+                                         //           conversation between people. Every other protocol is provided by a
+                                         //           separate transport module the host links and registers; the umbrella
                                          //           ActionUIChat product bundles them and wires them in register().
                                          //           "openai-sse" (the ActionUIChatOpenAI module) streams an
                                          //           OpenAI-compatible /v1/chat/completions endpoint (llama-server,
@@ -133,6 +135,8 @@ JSON schema and usage documentation for `Chat` (ActionUIChat add-on).
                                          //           "reply" ("echo" default | "markdown" | "agentic": a scripted
                                          //           agent turn with thoughts, tool calls, and a permission gate),
                                          //           and "chunkMs" (demo streaming pace, default 45).
+                                         //           "local-p2p" honors "scenario" ("people" default | "group") and
+                                         //           "stepMs" (the pace of the script, default 700).
                                          //           "openai-sse" requires "baseURL" (the endpoint, e.g.
                                          //           "http://127.0.0.1:8080/v1") and honors "model" (default "auto":
                                          //           resolved from GET {baseURL}/models), "apiKey" (default ""),
@@ -352,3 +356,20 @@ JSON schema and usage documentation for `Chat` (ActionUIChat add-on).
  ChatLogger, and the value types those carry). The umbrella ActionUIChat.register() registers
  the element and every bundled transport in one call.
 ```
+
+## On Linux
+
+The element takes the same properties and states, and draws the transcript, with its end followed, and the
+composer. Messages, system notices and errors are drawn in full; thoughts and tool calls are folded under a
+line of their own, as on Apple platforms; images and files show one short line each. A tool call that changes a file
+names it and says that the changes are not shown. `surfaces.plan` is not drawn yet.
+
+Return sends, Shift+Return makes a new line, and Escape stops an answer. With `"submitOn": "modifier-return"`
+Control+Return sends. With an `attachActionID` there is a button for it beside the field.
+
+An agent's request for a permission shows in a card above the composer. The tool call it is about unfolds and is
+shown at length, and the card says so when not all of it is in view; for a call that changes a file it always does.
+The options do nothing for a moment after the card has come or the window has got the focus back.
+
+There is no find bar yet. `"alignment": "dual"` is drawn as `"single"`. The protocols are `local`, `openai-sse` and `acp-remote`; `acp` starts
+a program and is macOS only.

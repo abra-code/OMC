@@ -150,6 +150,7 @@ Layout follows SwiftUI stacking rules:
 | `HSplitView` | Horizontal split — **macOS** |
 | `VSplitView` | Vertical split — **macOS** |
 | `NavigationSplitView` | Sidebar + detail |
+| `AdaptiveView` | One of several layouts, chosen by the space it is given: a resized window, a turned phone (Apple platforms so far) |
 | `Group` | Logical grouping without visual effect |
 | `GroupBox` | Bordered group with optional title |
 | `Section` | Labeled section within Form or List |
@@ -184,7 +185,7 @@ Build the template itself from HStack, VStack, ZStack and Group, with controls a
 | `AsyncImage` | Image loaded from URL |
 | `ProgressView` | Determinate or indeterminate progress |
 | `Gauge` | Value indicator |
-| `Chart` | Bar, line, point, area, rule, rectangle and sector charts (Swift Charts on Apple, ActionUI's own drawing on Linux, Windows and Android) - **Apple**, **Linux**, **Windows**, **Android**; Web shows a placeholder; see [Charts](#charts) |
+| `Chart` | Bar, line, point, area, rule, rectangle and sector charts (Swift Charts on Apple, ActionUI's own drawing on Linux, Windows, Android and the web) - **Apple**, **Linux**, **Windows**, **Android**, **Web**; see [Charts](#charts) |
 | `Table` | Multi-column data table - **macOS, iOS, visionOS, Linux, Windows, Android, Web** (an iPhone and Android show only the first column, as a list; Web can show stacked cards on narrow screens) |
 | `List` | Scrollable list of items |
 | `Divider` | Visual separator |
@@ -246,7 +247,7 @@ Annotate a few marks (a goal line, the selection, the largest values), not every
 
 **Checks.** The verifier checks the description's structure: mark types, the keys of each initializer, value types and enum values. ActionUI warns about the rest when it draws the chart: a `"$name"` that names no column, a row whose cell does not parse under its column's type (the row is skipped). Settings Swift Charts cannot draw, such as a log scale that reaches 0 or a stride that would draw thousands of axis marks, are refused or fall back to the automatic form, with a warning.
 
-**Platforms.** Apple (Swift Charts), Linux, Windows and Android (ActionUI's own drawing, comparable to Swift Charts rather than identical; the differences are listed in [Schemas/Chart.md](Schemas/Chart.md)). Web draws a "Chart Unavailable" placeholder in its place, sized by its frame, and logs one warning; the value, the rows calls and setting `chart` still work there, so the same host code runs unchanged.
+**Platforms.** Apple (Swift Charts), Linux, Windows, Android and the web (ActionUI's own drawing, comparable to Swift Charts rather than identical; the differences are listed in [Schemas/Chart.md](Schemas/Chart.md)).
 
 The complete vocabulary is in [Schemas/Chart.md](Schemas/Chart.md); a template is in [Elements/Chart.json](Elements/Chart.json).
 
@@ -257,8 +258,8 @@ All elements support these properties (inherited from the base View):
 **Layout:** `padding`, `frame`, `background`, `cornerRadius`, `position`, `offset`
 **Styling:** `foregroundStyle`, `font`, `opacity`, `shadow`, `border`
 **Sizing:** `controlSize` (`"mini"`, `"small"`, `"regular"`, `"large"`, `"extraLarge"`)
-**Behavior:** `hidden`, `disabled`, `actionID`, `keyboardShortcut`
-**Accessibility:** `accessibilityLabel`, `accessibilityHint`, `accessibilityIdentifier`
+**Behavior:** `hidden`, `collapsed`, `disabled`, `actionID`, `keyboardShortcut`
+**Accessibility:** `accessibilityLabel`, `accessibilityHint`, `accessibilityHidden`, `accessibilityIdentifier`, `help` (a tooltip; on a disabled control, say why it is disabled)
 
 ## Actions
 

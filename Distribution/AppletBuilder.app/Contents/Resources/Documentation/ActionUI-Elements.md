@@ -10,6 +10,7 @@ All views inherit baseline properties from [View](Schemas/View.md) ([template](E
 
 | Element | Schema | Template |
 |---------|--------|----------|
+| AdaptiveView | [Schemas/AdaptiveView.md](Schemas/AdaptiveView.md) | [Elements/AdaptiveView.json](Elements/AdaptiveView.json) |
 | AsyncImage | [Schemas/AsyncImage.md](Schemas/AsyncImage.md) | [Elements/AsyncImage.json](Elements/AsyncImage.json) |
 | Button | [Schemas/Button.md](Schemas/Button.md) | [Elements/Button.json](Elements/Button.json) |
 | Canvas | [Schemas/Canvas.md](Schemas/Canvas.md) | [Elements/Canvas.json](Elements/Canvas.json) |
