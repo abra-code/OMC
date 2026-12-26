@@ -12,11 +12,10 @@
 //  "OMC.<JSON_NAME>". The window opened on a file (title from the file) is not tested here: in an
 //  XCTest run the engine would add that file to the user's real recent documents.
 //
-//  Nor is the maximum size: the window host sets contentMaxSize from the content's maximum
-//  (ApplySizeLimits in Platform/Apple/OMCWindowHost.mm), but once the window is open contentMaxSize
-//  reads infinite, for the fixed-size window too - most likely AppKit taking the limits from the
-//  hosting view's layout constraints instead. That is AppKit's behavior, not OMC's, so it is not
-//  pinned.
+//  The maximum size is held only on an axis where the root frame declares one: SwiftUI's hosting
+//  view sets contentMaxSize to no limit at every layout, and the host's windows keep the declared
+//  maximum (HeldMaxContentSize in Platform/Apple/OMCWindowHost.mm). The tests therefore read it
+//  after further layouts, not only when the window opens.
 //
 
 #import <AppKit/AppKit.h>
@@ -31,6 +30,10 @@ static NSString * const kFixedAutosaveName = @"OMC.WindowFixed";
 static NSString * const kFlexibleAutosaveName = @"OMC.WindowFlexible";
 static NSString * const kFloatingAutosaveName = @"OMC.WindowFloating";
 static NSString * const kSplitTabsAutosaveName = @"OMC.WindowSplitTabs";
+static NSString * const kFixedHeightAutosaveName = @"OMC.WindowFixedHeight";
+static NSString * const kMaximumToolbarAutosaveName = @"OMC.WindowMaximumToolbar";
+static NSString * const kNaturalHeightAutosaveName = @"OMC.WindowNaturalHeight";
+static NSString * const kIgnoredFrameAutosaveName = @"OMC.WindowIgnoredFrame";
 
 // What the INVOKE test's messages recorded (see the categories at the end of the file)
 static NSMutableArray<NSString *> *sRecordedInvokes = nil;
@@ -54,7 +57,9 @@ static NSString *FrameDefaultsKey(NSString *name) {
 
 - (void)removeSavedFrames {
     NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
-    for (NSString *name in @[kFixedAutosaveName, kFlexibleAutosaveName, kFloatingAutosaveName, kSplitTabsAutosaveName])
+    for (NSString *name in @[kFixedAutosaveName, kFlexibleAutosaveName, kFloatingAutosaveName, kSplitTabsAutosaveName,
+                             kFixedHeightAutosaveName, kMaximumToolbarAutosaveName, kNaturalHeightAutosaveName,
+                             kIgnoredFrameAutosaveName])
         [defaults removeObjectForKey:FrameDefaultsKey(name)];
 }
 
@@ -181,6 +186,97 @@ static CGFloat TitlebarHeight(NSWindow *window) {
     [self closeWindowWithUUID:uuid autosaveName:kFlexibleAutosaveName];
 }
 
+// Lets SwiftUI lay the window out again, with a change of width, and set its limits again
+- (void)layOutAgain:(NSWindow *)window {
+    for (int pass = 0; pass < 3; pass++) {
+        NSRect frame = window.frame;
+        frame.size.width += 10.0;
+        [window setFrame:frame display:YES];
+        window.contentView.needsUpdateConstraints = YES;
+        [[NSRunLoop currentRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.1]];
+    }
+}
+
+// The fixture's frame has the maximum only in "frame:macos"
+- (void)testADeclaredMaximumHeightIsKept {
+    NSString *uuid = nil;
+    NSWindow *window = [self openWindowWithCommand:@"Window Fixed Height" autosaveName:kFixedHeightAutosaveName uuid:&uuid];
+    CGFloat titlebar = TitlebarHeight(window);
+    [self layOutAgain:window];
+    XCTAssertTrue((window.styleMask & NSWindowStyleMaskResizable) != 0, @"the width is still the user's to change");
+    XCTAssertTrue(OMCWindowNearlyEqual(window.contentMaxSize.height, 160.0 + titlebar),
+                  @"max height %g is the frame's 160 plus the titlebar's %g", window.contentMaxSize.height, titlebar);
+    XCTAssertTrue(window.contentMaxSize.width > 10000.0, @"the width has no maximum: %g", window.contentMaxSize.width);
+
+    CGFloat width = NSWidth(window.frame);
+    [window zoom:nil];
+    [self spinUntil:^BOOL{ return NSWidth(window.frame) > width + 100.0; } timeout:3.0];
+    XCTAssertTrue(NSWidth(window.frame) > width + 100.0, @"zoom widens the window: %g, was %g", NSWidth(window.frame), width);
+    XCTAssertTrue(OMCWindowNearlyEqual(NSHeight(window.contentLayoutRect), 160.0),
+                  @"and leaves its height: %g", NSHeight(window.contentLayoutRect));
+    [self closeWindowWithUUID:uuid autosaveName:kFixedHeightAutosaveName];
+}
+
+// AppKit restores a saved frame within the limits the window has then
+- (void)testASavedFrameTallerThanTheMaximumIsCutToIt {
+    NSString *uuid = nil;
+    NSWindow *window = [self openWindowWithCommand:@"Window Fixed Height" autosaveName:kFixedHeightAutosaveName uuid:&uuid];
+    NSRect tall = NSInsetRect(window.frame, -20.0, -100.0);
+    [window setFrame:tall display:NO];
+    [window saveFrameUsingName:kFixedHeightAutosaveName];
+    [self closeWindowWithUUID:uuid autosaveName:kFixedHeightAutosaveName];
+
+    window = [self openWindowWithCommand:@"Window Fixed Height" autosaveName:kFixedHeightAutosaveName uuid:&uuid];
+    [self spinUntil:^BOOL{ return OMCWindowNearlyEqual(NSHeight(window.contentLayoutRect), 160.0); } timeout:3.0];
+    XCTAssertTrue(OMCWindowNearlyEqual(NSHeight(window.contentLayoutRect), 160.0), @"height %g", NSHeight(window.contentLayoutRect));
+    XCTAssertTrue(OMCWindowNearlyEqual(NSWidth(window.frame), NSWidth(tall)), @"the saved width stays: %g, saved %g",
+                  NSWidth(window.frame), NSWidth(tall));
+    XCTAssertTrue(OMCWindowNearlyEqual(NSMinX(window.frame), NSMinX(tall)), @"and the saved position: x %g, saved %g",
+                  NSMinX(window.frame), NSMinX(tall));
+    XCTAssertTrue(OMCWindowNearlyEqual(NSMaxY(window.frame), NSMaxY(tall)), @"top %g, saved %g", NSMaxY(window.frame), NSMaxY(tall));
+    [self closeWindowWithUUID:uuid autosaveName:kFixedHeightAutosaveName];
+}
+
+// The toolbar makes the titlebar taller after the window is made: the maximum follows it
+- (void)testADeclaredMaximumIsForTheAreaBelowAToolbar {
+    NSString *uuid = nil;
+    NSWindow *window = [self openWindowWithCommand:@"Window Maximum Toolbar" autosaveName:kMaximumToolbarAutosaveName uuid:&uuid];
+    [self spinUntil:^BOOL{ return window.toolbar != nil; } timeout:5.0];
+    XCTAssertNotNil(window.toolbar);
+    [self layOutAgain:window];
+    CGFloat titlebar = TitlebarHeight(window);
+    XCTAssertTrue(titlebar > 33.0, @"the toolbar makes the titlebar taller: %g", titlebar);
+    XCTAssertTrue(OMCWindowNearlyEqual(window.contentMaxSize.width, 500.0), @"max width %g", window.contentMaxSize.width);
+    XCTAssertTrue(OMCWindowNearlyEqual(window.contentMaxSize.height, 240.0 + titlebar),
+                  @"max height %g is the frame's 240 plus the titlebar's %g", window.contentMaxSize.height, titlebar);
+    [self closeWindowWithUUID:uuid autosaveName:kMaximumToolbarAutosaveName];
+}
+
+// A frame with no maximum height, around content of a natural height: that height is no maximum,
+// since content added later needs more
+- (void)testANaturalHeightIsNotAMaximum {
+    NSString *uuid = nil;
+    NSWindow *window = [self openWindowWithCommand:@"Window Natural Height" autosaveName:kNaturalHeightAutosaveName uuid:&uuid];
+    [self layOutAgain:window];
+    XCTAssertTrue(window.contentMaxSize.height > 10000.0, @"max height %g", window.contentMaxSize.height);
+
+    NSString *element = @"'{\"id\":30,\"type\":\"Rectangle\",\"properties\":{\"frame\":{\"minHeight\":200,\"maxHeight\":\"infinity\"}}}'";
+    (void)[self runCommand:@"window.control" context:[NSString stringWithFormat:@"%@ 1 omc_insert_element %@", uuid, element]];
+    [self spinUntil:^BOOL{ return NSHeight(window.contentLayoutRect) >= 200.0; } timeout:5.0];
+    XCTAssertTrue(NSHeight(window.contentLayoutRect) >= 200.0, @"the window grows with its content: %g", NSHeight(window.contentLayoutRect));
+    XCTAssertTrue(window.contentMaxSize.height > 10000.0, @"max height %g", window.contentMaxSize.height);
+    [self closeWindowWithUUID:uuid autosaveName:kNaturalHeightAutosaveName];
+}
+
+// ActionUI ignores a frame that mixes an exact size with a minimum: its width is no maximum either
+- (void)testAFrameActionUIIgnoresDeclaresNoMaximum {
+    NSString *uuid = nil;
+    NSWindow *window = [self openWindowWithCommand:@"Window Ignored Frame" autosaveName:kIgnoredFrameAutosaveName uuid:&uuid];
+    [self layOutAgain:window];
+    XCTAssertTrue(window.contentMaxSize.width > 10000.0, @"max width %g", window.contentMaxSize.width);
+    [self closeWindowWithUUID:uuid autosaveName:kIgnoredFrameAutosaveName];
+}
+
 - (void)testFloatingWindowTypeIsAFloatingPanel {
     NSString *uuid = nil;
     NSWindow *window = [self openWindowWithCommand:@"Window Floating" autosaveName:kFloatingAutosaveName uuid:&uuid];
@@ -189,6 +285,9 @@ static CGFloat TitlebarHeight(NSWindow *window) {
     XCTAssertEqual(window.level, NSFloatingWindowLevel);
     XCTAssertTrue((window.styleMask & NSWindowStyleMaskUtilityWindow) != 0, @"a utility window");
     XCTAssertTrue((window.styleMask & NSWindowStyleMaskMiniaturizable) == 0, @"panels do not minimize");
+    [self layOutAgain:window];
+    XCTAssertTrue(OMCWindowNearlyEqual(window.contentMaxSize.height, 300.0 + TitlebarHeight(window)),
+                  @"a panel keeps a declared maximum height too: %g", window.contentMaxSize.height);
     [self closeWindowWithUUID:uuid autosaveName:kFloatingAutosaveName];
 }
 

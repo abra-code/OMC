@@ -1,0 +1,40 @@
+{
+  "type": "VStack",
+  "id": 1,
+  "properties": {
+    "frame": {
+      "minWidth": 300,
+      "maxWidth": 500,
+      "minHeight": 150,
+      "maxHeight": 240
+    }
+  },
+  "children": [
+    {
+      "type": "Text",
+      "id": 2,
+      "properties": {
+        "text": "Maximum with a toolbar"
+      }
+    },
+    {
+      "type": "Spacer"
+    }
+  ],
+  "toolbar": [
+    {
+      "type": "ToolbarItem",
+      "properties": {
+        "placement": "primaryAction"
+      },
+      "content": {
+        "type": "Button",
+        "id": 3,
+        "properties": {
+          "title": "Add",
+          "systemImage": "plus"
+        }
+      }
+    }
+  ]
+}

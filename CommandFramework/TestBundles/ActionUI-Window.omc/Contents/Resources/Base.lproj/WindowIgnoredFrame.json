@@ -1,0 +1,22 @@
+{
+  "type": "VStack",
+  "id": 1,
+  "properties": {
+    "frame": {
+      "width": 500,
+      "minHeight": 100
+    }
+  },
+  "children": [
+    {
+      "type": "Rectangle",
+      "id": 2,
+      "properties": {
+        "frame": {
+          "width": 200,
+          "height": 100
+        }
+      }
+    }
+  ]
+}

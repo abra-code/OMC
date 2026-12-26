@@ -23,6 +23,9 @@ static void PlaceWindow(NSWindow *inWindow, const OMCHostedWindowSpec &inSpec);
 @property (nonatomic) BOOL hasSizeLimits;
 @property (nonatomic) NSSize minLayoutSize;
 @property (nonatomic) NSSize maxLayoutSize;
+// The axes on which the document's root frame declares its maximum: see HeldMaxContentSize
+@property (nonatomic) BOOL holdsMaxWidth;
+@property (nonatomic) BOOL holdsMaxHeight;
 @end
 
 // The height the titlebar takes out of the content view: 0 unless the content spans the titlebar.
@@ -33,6 +36,32 @@ static CGFloat TitlebarHeight(NSWindow *inWindow)
 	[inWindow layoutIfNeeded];
 	CGFloat height = NSHeight([inWindow contentRectForFrameRect:inWindow.frame]) - NSHeight(inWindow.contentLayoutRect);
 	return (height < 0.0) ? 0.0 : height;
+}
+
+// The contentMaxSize to use when inAskedSize is asked for: no larger than the maximum the document
+// declares. SwiftUI's hosting view sets the window's maximum again at every layout, and to no limit
+// at all for an ActionUI document, whose window-level wrapper expands to fill, so without this the
+// maximum ApplySizeLimits sets is gone after the first layout. No sizing option of the hosting view
+// changes that. Never less than the window's minimum, which SwiftUI raises when the content grows.
+static NSSize HeldMaxContentSize(NSWindow *inWindow, NSSize inAskedSize)
+{
+	id<NSWindowDelegate> windowDelegate = inWindow.delegate;
+	if(![windowDelegate isKindOfClass:[OMCHostedWindowDelegate class]])
+		return inAskedSize;
+
+	OMCHostedWindowDelegate *limits = (OMCHostedWindowDelegate *)windowDelegate;
+	NSSize minContentSize = inWindow.contentMinSize;
+	NSSize heldSize = inAskedSize;
+	if(limits.holdsMaxWidth)
+		heldSize.width = MAX(MIN(inAskedSize.width, limits.maxLayoutSize.width), minContentSize.width);
+	if(limits.holdsMaxHeight)
+	{
+		// Not TitlebarHeight: this runs inside a layout pass, which must not start another
+		CGFloat titlebarHeight = NSHeight([inWindow contentRectForFrameRect:inWindow.frame]) - NSHeight(inWindow.contentLayoutRect);
+		CGFloat maxHeight = limits.maxLayoutSize.height + MAX(titlebarHeight, 0.0);
+		heldSize.height = MAX(MIN(inAskedSize.height, maxHeight), minContentSize.height);
+	}
+	return heldSize;
 }
 
 // Applies the document's size limits, converted from the area below the titlebar to the content
@@ -65,6 +94,65 @@ static void ApplySizeLimits(NSWindow *inWindow, OMCHostedWindowDelegate *inLimit
 	}
 }
 
+// The value of a key of ActionUI JSON on macOS: "key:macos", else "key:apple", else "key"
+// (ActionUI's PlatformFilter)
+static id PlatformValue(id inObject, NSString *inKey)
+{
+	if(![inObject isKindOfClass:[NSDictionary class]])
+		return nil;
+	NSDictionary *object = (NSDictionary *)inObject;
+	id value = object[[inKey stringByAppendingString:@":macos"]];
+	if(value == nil)
+		value = object[[inKey stringByAppendingString:@":apple"]];
+	return (value != nil) ? value : object[inKey];
+}
+
+// Whether ActionUI applies a frame (its ModifierParsing.frame): it ignores the whole frame when an
+// exact size is mixed with a minimum, ideal or maximum, or when a size is neither a number nor "infinity"
+static BOOL IsValidFrame(id inFrame)
+{
+	NSArray<NSString *> *sizeKeys = @[@"width", @"height", @"minWidth", @"idealWidth", @"maxWidth", @"minHeight", @"idealHeight", @"maxHeight"];
+	BOOL hasExactSize = NO;
+	BOOL hasFlexibleSize = NO;
+	for(NSString *key in sizeKeys)
+	{
+		id value = PlatformValue(inFrame, key);
+		if(value == nil)
+			continue;
+		if([value isKindOfClass:[NSString class]])
+		{
+			NSString *text = [(NSString *)value lowercaseString];
+			if(![text isEqualToString:@"infinity"] && ![text isEqualToString:@"inf"])
+				return NO;
+		}
+		else if(![value isKindOfClass:[NSNumber class]] || (CFGetTypeID((__bridge CFTypeRef)value) == CFBooleanGetTypeID()))
+			return NO;
+
+		if([key isEqualToString:@"width"] || [key isEqualToString:@"height"])
+			hasExactSize = YES;
+		else
+			hasFlexibleSize = YES;
+	}
+	return !(hasExactSize && hasFlexibleSize);
+}
+
+// Reads which axes of the document's root frame have a maximum: a number for maxWidth or width,
+// maxHeight or height. Only a declared maximum is held. The measured one is finite for any content
+// of a natural size too, but that changes with the content (a LoadableView loaded after the window
+// opened, an inserted element), and holding the first measurement would lock such a window too small.
+static void ReadDeclaredMaximum(NSURL *inDocumentURL, OMCHostedWindowDelegate *ioLimits)
+{
+	NSData *data = [NSData dataWithContentsOfURL:inDocumentURL];
+	id root = (data != nil) ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
+	id frame = PlatformValue(PlatformValue(root, @"properties"), @"frame");
+	if(!IsValidFrame(frame))
+		return; // ActionUI ignores it, so the maximum is only measured
+	ioLimits.holdsMaxWidth = [PlatformValue(frame, @"maxWidth") isKindOfClass:[NSNumber class]] ||
+							[PlatformValue(frame, @"width") isKindOfClass:[NSNumber class]];
+	ioLimits.holdsMaxHeight = [PlatformValue(frame, @"maxHeight") isKindOfClass:[NSNumber class]] ||
+							[PlatformValue(frame, @"height") isKindOfClass:[NSNumber class]];
+}
+
 // Command-W closes a closable window, also in a process with no menu bar (a background app)
 static BOOL HandleCloseKey(NSWindow *inWindow, NSEvent *inEvent)
 {
@@ -81,6 +169,11 @@ static BOOL HandleCloseKey(NSWindow *inWindow, NSEvent *inEvent)
 @end
 
 @implementation OMCHostedNSWindow
+- (void)setContentMaxSize:(NSSize)contentMaxSize
+{
+	[super setContentMaxSize:HeldMaxContentSize(self, contentMaxSize)];
+}
+
 - (BOOL)performKeyEquivalent:(NSEvent *)event
 {
 	return HandleCloseKey(self, event) || [super performKeyEquivalent:event];
@@ -91,6 +184,11 @@ static BOOL HandleCloseKey(NSWindow *inWindow, NSEvent *inEvent)
 @end
 
 @implementation OMCHostedNSPanel
+- (void)setContentMaxSize:(NSSize)contentMaxSize
+{
+	[super setContentMaxSize:HeldMaxContentSize(self, contentMaxSize)];
+}
+
 - (BOOL)performKeyEquivalent:(NSEvent *)event
 {
 	return HandleCloseKey(self, event) || [super performKeyEquivalent:event];
@@ -457,6 +555,8 @@ OMCCreateHostedWindow(const OMCHostedWindowSpec &inSpec, std::function<void()> i
 		delegate.hasSizeLimits = (minLayoutSize.width > 10.0) && (minLayoutSize.height > 10.0);
 		delegate.minLayoutSize = minLayoutSize;
 		delegate.maxLayoutSize = maxLayoutSize;
+		if(delegate.hasSizeLimits)
+			ReadDeclaredMaximum(documentURL, delegate);
 		isFixedSize = delegate.hasSizeLimits &&
 						((maxLayoutSize.width - minLayoutSize.width) < 1.0) &&
 						((maxLayoutSize.height - minLayoutSize.height) < 1.0);
@@ -510,6 +610,7 @@ OMCCreateHostedWindow(const OMCHostedWindowSpec &inSpec, std::function<void()> i
 		window = [[OMCHostedNSWindow alloc] initWithContentRect:contentRect styleMask:style backing:NSBackingStoreBuffered defer:YES];
 	}
 	window.releasedWhenClosed = NO;
+	window.delegate = delegate; // before the first layout: the window's maximum is read from it
 	window.identifier = windowUUID; // the document's window UUID: tests read the document through it
 	window.contentViewController = controller;
 	NSSize contentSize = controller.view.fittingSize; // in the window now: see the placeholder above

@@ -1,0 +1,19 @@
+{
+  "type": "VStack",
+  "id": 1,
+  "properties": {
+    "frame": {
+      "minWidth": 300,
+      "maxWidth": "infinity"
+    }
+  },
+  "children": [
+    {
+      "type": "Text",
+      "id": 2,
+      "properties": {
+        "text": "Natural height"
+      }
+    }
+  ]
+}

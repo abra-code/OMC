@@ -1,0 +1,31 @@
+{
+  "type": "VStack",
+  "id": 1,
+  "properties": {
+    "frame": {
+      "minWidth": 300,
+      "minHeight": 160,
+      "maxWidth": "infinity",
+      "maxHeight": "infinity"
+    },
+    "frame:macos": {
+      "minWidth": 300,
+      "idealWidth": 340,
+      "maxWidth": "infinity",
+      "minHeight": 160,
+      "maxHeight": 160
+    }
+  },
+  "children": [
+    {
+      "type": "Text",
+      "id": 2,
+      "properties": {
+        "text": "Fixed height"
+      }
+    },
+    {
+      "type": "Spacer"
+    }
+  ]
+}

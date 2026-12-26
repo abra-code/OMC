@@ -3,7 +3,8 @@
   "properties": {
     "frame": {
       "minWidth": 240,
-      "minHeight": 120
+      "minHeight": 120,
+      "maxHeight": 300
     }
   },
   "children": [
