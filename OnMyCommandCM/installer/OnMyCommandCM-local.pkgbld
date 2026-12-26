@@ -58,7 +58,7 @@
     "NAME" : "OnMyCommandCM",
     "OUTPUT_DIR" : "dist",
     "PACKAGE_NAME" : "${NAME}_${VERSION}-localtest.pkg",
-    "VERSION" : "6.0.1"
+    "VERSION" : "6.1.0"
   },
   "SIGNING" : {
     "APPLICATION_IDENTITY" : "",
