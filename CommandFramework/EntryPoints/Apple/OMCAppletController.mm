@@ -84,12 +84,6 @@ static std::unique_ptr<OMCApplet> CreateApplet(OMCAppletController *inController
 	// Option suppresses opening the main command (OMCApplet::IsOpeningSuppressed).
 	_applet->SetStartupModifiers(OMCGetKeyboardModifiers());
 
-	NSAppleEventManager *eventManager = [NSAppleEventManager sharedAppleEventManager];
-	[eventManager setEventHandler:self
-					andSelector:@selector(handleGetURLEvent:withReplyEvent:)
-					forEventClass:kInternetEventClass
-					andEventID:kAEGetURL];
-
 	return self;
 }
 
@@ -230,10 +224,24 @@ static std::unique_ptr<OMCApplet> CreateApplet(OMCAppletController *inController
 
 #pragma mark --- NSApplication delegate methods ---
 
+// AppKit calls this for files and for URLs on the applet's own scheme. As this method exists, AppKit
+// takes the Apple event for URLs itself: a handler of ours for that event would never be called.
 - (void)application:(NSApplication *)sender openURLs:(NSArray<NSURL *> *)urls
 {
-	self.openingApplication = sender;
-	_applet->OpenURLs((__bridge CFArrayRef)urls);
+	NSMutableArray<NSURL *> *fileURLs = [NSMutableArray array];
+	for(NSURL *oneURL in urls)
+	{
+		if(oneURL.isFileURL)
+			[fileURLs addObject:oneURL];
+		else
+			_applet->HandleURL((__bridge CFStringRef)oneURL.absoluteString);
+	}
+
+	if(fileURLs.count > 0)
+	{
+		self.openingApplication = sender;
+		_applet->OpenURLs((__bridge CFArrayRef)fileURLs);
+	}
 }
 
 - (void)didOpenGatheredFiles
@@ -272,16 +280,6 @@ static std::unique_ptr<OMCApplet> CreateApplet(OMCAppletController *inController
 			[sOMCService applicationDidFinishLaunching:aNotification];
 		}
 	}
-}
-
-- (void)handleGetURLEvent:(NSAppleEventDescriptor *)event withReplyEvent:(NSAppleEventDescriptor *)replyEvent
-{
-    // Extract the URL from the Apple event and handle it here.
-	 NSString* urlString = [[event paramDescriptorForKeyword:keyDirectObject] stringValue];
-	 if(urlString == NULL)
-		return;
-
-	_applet->HandleURL((__bridge CFStringRef)urlString);
 }
 
 #pragma mark --- OMC support ---
