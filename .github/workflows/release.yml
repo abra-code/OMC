@@ -28,6 +28,8 @@
 # a trial is built with make-linux-release.sh --trial and cannot be attached. "attach" uploads the
 # files to the GitHub release of the tag, which must exist
 # (create it first, as a draft if it is not to be seen yet); files of the same name are replaced.
+# The scripts of the steps that are only this workflow's are in .github/scripts; install-packages.sh there is
+# the same file as in the applets' repositories.
 
 name: Release
 
@@ -81,6 +83,16 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ inputs.ref }}
+          path: OMC
+          persist-credentials: false
+
+      # The scripts of the steps, .github/scripts, at the commit this workflow file comes from and not the ref's:
+      # the two always match, and a tag older than the scripts can be built
+      - name: Check out the workflow's scripts
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.workflow_sha }}
+          path: workflow
           persist-credentials: false
 
       - name: Read the version, the commit and the dependencies
@@ -89,47 +101,7 @@ jobs:
           REF: ${{ inputs.ref }}
           ATTACH: ${{ inputs.attach }}
           ACTIONUI_INPUT: ${{ inputs.actionui }}
-        run: |
-          version="$(/usr/bin/sed -n 's/^OMC_BUNDLE_VERSION *= *\([0-9][0-9.]*\) *$/\1/p' Common/OmcVersion.xcconfig | /usr/bin/head -n 1)"
-          commit="$(/usr/bin/git rev-parse HEAD)"
-          actionui="$(/usr/bin/sed -n 's/^actionui=\([^ ]*\) *$/\1/p' Common/release-dependencies | /usr/bin/head -n 1)"
-          python_embedding="$(/usr/bin/sed -n 's/^python_embedding=\([^ ]*\) *$/\1/p' Common/release-dependencies | /usr/bin/head -n 1)"
-          if [ -z "$version" ] || [ -z "$commit" ]; then
-            echo "::error::cannot read the version ('$version') from Common/OmcVersion.xcconfig or the commit ('$commit')"
-            exit 1
-          fi
-          if [ -z "$actionui" ] || [ -z "$python_embedding" ]; then
-            echo "::error::Common/release-dependencies must name the ActionUI tag ('$actionui') and the Python-Embedding tag ('$python_embedding')"
-            exit 1
-          fi
-          /usr/bin/git show-ref --verify --quiet "refs/tags/$REF"
-          tagged=$?
-          if [ "$tagged" -eq 0 ] && [ "$REF" != "v$version" ]; then
-            echo "::error::the tag $REF does not match the version $version in Common/OmcVersion.xcconfig (expected v$version)"
-            exit 1
-          fi
-          if [ "$tagged" -ne 0 ] && [ "$ATTACH" != none ]; then
-            echo "::error::$REF is not a tag: only a tag's files can be attached to a release"
-            exit 1
-          fi
-          # The pinned ActionUI tag, or for a trial the ActionUI ref given, which a release cannot attach.
-          actionui_ref="refs/tags/$actionui"
-          trial=""
-          if [ -n "$ACTIONUI_INPUT" ]; then
-            if [ "$ATTACH" != none ]; then
-              echo "::error::a trial against ActionUI $ACTIONUI_INPUT (not the pinned tag $actionui) cannot be attached"
-              exit 1
-            fi
-            actionui_ref="$ACTIONUI_INPUT"
-            trial="--trial"
-          fi
-          {
-            echo "version=$version"
-            echo "commit=$commit"
-            echo "actionui_ref=$actionui_ref"
-            echo "trial=$trial"
-            echo "python_embedding_ref=refs/tags/$python_embedding"
-          } >> "$GITHUB_OUTPUT"
+        run: /bin/bash workflow/.github/scripts/read-version.sh OMC
 
   linux:
     name: Linux (${{ matrix.arch }})
@@ -164,6 +136,13 @@ jobs:
           # user owns, and make-linux-release.sh reads the checkouts' commits.
           git config --global --add safe.directory '*' || exit 1
 
+      - name: Check out the workflow's scripts
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.workflow_sha }}
+          path: workflow
+          persist-credentials: false
+
       # Side by side, as the build finds them: OMC's Package.swift names ../ActionUI, and
       # make-linux-release.sh looks for ../Python-Embedding.
       - name: Check out OMC
@@ -197,7 +176,7 @@ jobs:
           ACTIONUI_CI_SWIFT: '6.4.4'
         run: |
           ActionUI/Scripts/ci-linux.sh install || exit 1
-          DEBIAN_FRONTEND=noninteractive apt-get -q -y -o Dpkg::Use-Pty=0 install --no-install-recommends \
+          /bin/bash workflow/.github/scripts/install-packages.sh \
             dpkg-dev rpm file xz-utils make perl build-essential libglib2.0-dev curl \
             libnautilus-extension-dev libthunarx-3-dev \
             cmake extra-cmake-modules qt6-base-dev libkf6kio-dev qt6-svg-plugins || exit 1
@@ -206,12 +185,7 @@ jobs:
       - name: Build and pack
         env:
           TRIAL: ${{ needs.prepare.outputs.trial }}
-        run: |
-          if [ -n "$TRIAL" ]; then
-            /bin/bash OMC/Linux/Packaging/make-linux-release.sh --trial --work "$RUNNER_TEMP/work" --private "$RUNNER_TEMP/private" "$RUNNER_TEMP/dist"
-          else
-            /bin/bash OMC/Linux/Packaging/make-linux-release.sh --work "$RUNNER_TEMP/work" --private "$RUNNER_TEMP/private" "$RUNNER_TEMP/dist"
-          fi
+        run: /bin/bash OMC/Linux/Packaging/make-linux-release.sh ${TRIAL:+"$TRIAL"} --work "$RUNNER_TEMP/work" --private "$RUNNER_TEMP/private" "$RUNNER_TEMP/dist"
 
       - name: Keep the logs
         if: failure()
@@ -257,15 +231,16 @@ jobs:
       run:
         shell: bash --noprofile --norc {0}
     steps:
+      - name: Check out the workflow's scripts
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.workflow_sha }}
+          path: workflow
+          persist-credentials: false
+
       # Only what the check itself needs: install.sh installs the rest, as on a user's machine.
       - name: Install the check's tools
-        run: |
-          if [ -x /usr/bin/apt-get ]; then
-            apt-get -q -y -o Dpkg::Use-Pty=0 update || exit 1
-            DEBIAN_FRONTEND=noninteractive apt-get -q -y -o Dpkg::Use-Pty=0 install --no-install-recommends ca-certificates tar gzip findutils || exit 1
-          else
-            dnf -y -q install tar gzip findutils || exit 1
-          fi
+        run: /bin/bash workflow/.github/scripts/install-packages.sh apt:ca-certificates tar gzip findutils
 
       - name: Check out OMC
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -295,6 +270,13 @@ jobs:
     permissions:
       contents: write
     steps:
+      - name: Check out the workflow's scripts
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.workflow_sha }}
+          path: workflow
+          persist-credentials: false
+
       - name: Get the files
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -305,34 +287,7 @@ jobs:
       - name: Gather them with SHA256SUMS
         env:
           VERSION: ${{ needs.prepare.outputs.version }}
-        run: |
-          release="$RUNNER_TEMP/release"
-          /bin/mkdir -p "$release" || exit 1
-          for part in "$RUNNER_TEMP/parts/release-$VERSION-linux-"*; do
-            case "$part" in
-              *-logs) continue ;;
-            esac
-            # Each architecture's SHA256SUMS is replaced by one for all the files.
-            for file in "$part"/*; do
-              case "$file" in
-                */SHA256SUMS) continue ;;
-              esac
-              /bin/cp "$file" "$release/" || exit 1
-            done
-          done
-          cd "$release" || exit 1
-          /usr/bin/sha256sum -c ./*.sha256 || exit 1
-          # Written outside the folder, then moved in: written in place, the file would exist while the list
-          # is made and list itself.
-          /bin/rm -f "$RUNNER_TEMP/SHA256SUMS" || exit 1
-          for file in *; do
-            case "$file" in
-              *.sha256|SHA256SUMS) continue ;;
-            esac
-            /usr/bin/sha256sum "$file" >> "$RUNNER_TEMP/SHA256SUMS" || exit 1
-          done
-          /bin/mv "$RUNNER_TEMP/SHA256SUMS" SHA256SUMS || exit 1
-          /bin/cat SHA256SUMS
+        run: /bin/bash workflow/.github/scripts/gather-release.sh
 
       - name: Keep the release files
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -347,6 +302,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ inputs.ref }}
-        run: |
-          cd "$RUNNER_TEMP/release" || exit 1
-          /usr/bin/gh release upload "$TAG" ./* --clobber -R "$GITHUB_REPOSITORY"
+        run: /usr/bin/gh release upload "$TAG" "$RUNNER_TEMP"/release/* --clobber -R "$GITHUB_REPOSITORY"
