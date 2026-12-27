@@ -11,9 +11,9 @@ JSON schema and usage documentation for `Diff` (ActionUIDiff add-on).
    "properties": {
      "oldText": "func f() {}",           // Optional: Inline text for the OLD (left) side to compare
      "newText": "func f() { g() }",      // Optional: Inline text for the NEW (right) side to compare
-     "oldFile": "~/before.swift",        // Optional: Absolute local path (tilde-expanded), read as UTF-8;
+     "oldFile": "~/before.swift",        // Optional: Local path (tilde-expanded; a relative one starts from the folder of the JSON file), read as UTF-8;
                                           //           used only when "oldText" is absent
-     "newFile": "~/after.swift",         // Optional: Absolute local path (tilde-expanded), read as UTF-8;
+     "newFile": "~/after.swift",         // Optional: Local path (tilde-expanded; a relative one starts from the folder of the JSON file), read as UTF-8;
                                           //           used only when "newText" is absent
      "contextLines": 3,                  // Optional: Int, default 3, >= 0; unchanged lines kept around each change
      "maxRenderedLines": 300             // Optional: Int, default 300, > 0; render cap before a truncation note

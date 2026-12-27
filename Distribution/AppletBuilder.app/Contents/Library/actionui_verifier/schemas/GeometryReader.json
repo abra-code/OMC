@@ -11,7 +11,8 @@
       "required": false,
       "enum": ["topLeading","top","topTrailing","leading","center","trailing","bottomLeading","bottom","bottomTrailing"],
       "description": "Alignment of content within the geometry reader; default 'topLeading' (SwiftUI native default)"
-    }
+    },
+    "sizeChangeActionID": { "types": ["string"], "required": false, "description": "Fired with the first size, then when the size has changed and settled; context = {\"width\": W, \"height\": H} in points. The on-screen keyboard does not count" }
   },
   "observable": {
     "states.size": { "types": ["array"], "description": "Container size as [width, height] doubles; updated whenever the container resizes" }

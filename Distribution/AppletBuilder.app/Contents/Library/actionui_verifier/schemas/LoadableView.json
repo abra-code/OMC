@@ -6,7 +6,7 @@
   "topLevelKeys": [],
   "ownProperties": {
     "url":                  { "types": ["string"], "required": false, "description": "Remote http/https URL to a JSON or binary plist view description; loaded asynchronously" },
-    "filePath":             { "types": ["string"], "required": false, "description": "Absolute file path to a local JSON or binary plist view description" },
+    "filePath":             { "types": ["string"], "required": false, "description": "Path to a local JSON or binary plist view description (a relative one starts from the folder of the JSON file)" },
     "name":                 { "types": ["string"], "required": false, "description": "Filename of a JSON or plist resource in the app bundle" },
     "viewDidLoadActionID":  { "types": ["string"], "required": false, "description": "Fired once after a new sub-view is successfully loaded (not re-fired on SwiftUI rebuilds)" }
   },

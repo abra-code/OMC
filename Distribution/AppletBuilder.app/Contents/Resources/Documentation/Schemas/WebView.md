@@ -22,7 +22,7 @@ JSON schema and usage documentation for `WebView`.
        {
          "injectionTime": "documentStart", // Required: "documentStart" or "documentEnd"
          "source": "window.myFlag = true;", // One of source / filePath / resourceName is required:
-         // "filePath": "/absolute/path/to/script.js",   absolute path to .js file on disk
+         // "filePath": "/path/to/script.js",   path to .js file on disk (a relative one starts from the folder of the JSON file)
          // "resourceName": "MyScript.js",               .js resource in the app's main bundle (.js extension optional; a name with "/" is not found)
          "forMainFrameOnly": false          // Optional Bool; false = inject into all frames; default false
        }
@@ -39,7 +39,7 @@ JSON schema and usage documentation for `WebView`.
    //   Both backings expose the identical observable surface and honour the same properties.
    // Note: userScripts are injected via WKUserScript on each page load, so they persist across reloads
    //   but cannot be changed after the view is first rendered.
-   //   Use "source" for inline JS, "filePath" for an absolute path to a .js file on disk, or
+   //   Use "source" for inline JS, "filePath" for the path of a .js file on disk, or
    //   "resourceName" to load a .js file from the app's main bundle (strip .js extension or include it).
    // Baseline View properties (padding, hidden, foregroundStyle, font, background, frame, opacity,
    // cornerRadius, actionID, disabled, onAppearActionID, onDisappearActionID, etc.) are inherited.

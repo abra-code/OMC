@@ -96,12 +96,14 @@ JSON schema and usage documentation for `Chat` (ActionUIChat add-on).
                                           //           case / whole-word / diacritic matching. false removes the bar
                                           //           and the Cmd-F (which one element per window should own); a
                                           //           states["search"] query still highlights.
-     "remoteImages": "on-click",          // Optional (default "automatic"): when images in message Markdown are
-                                          //           fetched (http / https). "automatic": as soon as a message renders.
-                                          //           "on-click": a placeholder shows the alt text and the image's host
-                                          //           until the reader clicks it. "never": not fetched. data: images
+     "remoteImages": "on-click",          // Optional (default "automatic"): when the conversation's pictures load: images
+                                          //           in message Markdown, image messages and avatars, from the web
+                                          //           (http / https) or a local file. "automatic": as soon as a message
+                                          //           renders. "on-click": a placeholder shows the alt text and the image's
+                                          //           host until the reader clicks it. "never": not loaded. data: images
                                           //           always show. Use "on-click" or "never" for a model or an agent -
-                                          //           an image URL can carry data, and the fetch delivers it.
+                                          //           an image URL can carry data, and the fetch delivers it. In JSON the
+                                          //           app does not trust, a local file also needs the trust policy's yes.
      "readOnly": false                    // Optional (default false): read-only viewer mode - hides the composer and
                                           //           menus and starts NO transport, so it needs no states["config"]
                                           //           injection ("protocol" may be omitted). Pair with a runtime
@@ -212,7 +214,8 @@ JSON schema and usage documentation for `Chat` (ActionUIChat add-on).
  initials disc), delivery status (Sending / Sent / Delivered / Read, and Failed with tap-to-retry), emoji
  reactions, replies (a tappable quoted-excerpt block), message editing and deletion (a tombstone), member
  and call events (centered captions), file and voice-message items (a transfer progress bar / an audio
- player), a typing indicator, and paged history (scroll to the top to load earlier). Each interactive
+ player; in a Chat of JSON the app does not trust, one from a local file plays only with the trust policy's
+ yes), a typing indicator, and paged history (scroll to the top to load earlier). Each interactive
  affordance appears only when the document enables it (the "features" object) AND the active transport
  advertises the matching capability; those conversation actions flow to the transport as commands, and the
  sole new host action ID is "attachActionID" (the composer's attach button). The built-in "local-p2p"
@@ -361,15 +364,36 @@ JSON schema and usage documentation for `Chat` (ActionUIChat add-on).
 
 The element takes the same properties and states, and draws the transcript, with its end followed, and the
 composer. Messages, system notices and errors are drawn in full; thoughts and tool calls are folded under a
-line of their own, as on Apple platforms; images and files show one short line each. A tool call that changes a file
-names it and says that the changes are not shown. `surfaces.plan` is not drawn yet.
+line of their own, as on Apple platforms. A tool call that changes a file shows the changes. A picture that is a
+message of its own shows under its sender, at most 280 points wide, without its caption; a file shows one short line.
 
 Return sends, Shift+Return makes a new line, and Escape stops an answer. With `"submitOn": "modifier-return"`
 Control+Return sends. With an `attachActionID` there is a button for it beside the field.
 
 An agent's request for a permission shows in a card above the composer. The tool call it is about unfolds and is
-shown at length, and the card says so when not all of it is in view; for a call that changes a file it always does.
+shown at length, and the card says so when not all of it is in view.
 The options do nothing for a moment after the card has come or the window has got the focus back.
 
-There is no find bar yet. `"alignment": "dual"` is drawn as `"single"`. The protocols are `local`, `openai-sse` and `acp-remote`; `acp` starts
-a program and is macOS only.
+An agent's plan is over the transcript, as `surfaces.plan` says. Its slash commands show over the composer while the
+text may become one. The last line has the options of the session, how much of its context is in use, and the cost.
+
+With `"alignment": "dual"` a chat between people shows as bubbles, as on Apple platforms, with
+pictures, files and their captions. The menu of a message opens with
+a right click, a long press, or the Menu key. A voice message cannot be played yet.
+
+Control+F opens the find bar over the transcript, and Control+G goes on to the next match. `"showFindBar": false` turns off both.
+
+The protocols are `local`, `openai-sse` and `acp-remote`; `acp` starts a program and is macOS only.
+
+## On Windows
+
+The element takes the same properties and states, and works as on Linux, drawn with WinUI controls. Return sends,
+Shift+Return makes a new line, and Escape stops an answer. With `"submitOn": "modifier-return"` Control+Return sends.
+
+With `"alignment": "dual"` a chat between people shows as bubbles, as on Linux, with the same menu of a message. A voice
+message cannot be played yet.
+
+Control+F opens the find bar over the transcript. Control+G or F3 goes on to the next match, and with Shift to the one
+before. `"showFindBar": false` turns all of them off.
+
+The protocols are `local`, `openai-sse` and `acp-remote`. `acp` starts a program and is macOS only.

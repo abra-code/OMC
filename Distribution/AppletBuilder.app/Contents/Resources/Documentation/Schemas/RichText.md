@@ -32,7 +32,8 @@ JSON schema and usage documentation for `RichText` (ActionUIRichText add-on).
                                              //           or an agent wrote: an image URL can carry data out.
      "baseURL": "/path/to/README.md"         // Optional: where the Markdown lives, so relative image paths
                                              //           (logo.png, img/a.png, ../logo.png) are found: the
-                                             //           absolute path of the Markdown file or of its folder, or a file:,
+                                             //           path of the Markdown file or of its folder (a relative one starts
+                                             //           from the folder of the JSON file), or a file:,
                                              //           http: or https: address (a folder's ends in "/").
                                              //           Without it a relative image path cannot load.
    }

@@ -10,7 +10,7 @@ JSON schema and usage documentation for `LoadableView`.
    "id": 1,              // Optional: Non-zero positive integer for runtime programmatic interaction
    "properties": {
      "url": "https://example.com/view.json", // Optional: String URL to remote JSON or binary plist (http://, https://)
-     "filePath": "/path/to/view.json",       // Optional: String absolute path to local JSON or binary plist
+     "filePath": "/path/to/view.json",       // Optional: String path to local JSON or binary plist; a relative one starts from the folder of the JSON file, as a "url" or "name" with a / does
      "name": "HelloWorld.json",              // Optional: String name of JSON or binary plist resource in app bundle
      "viewDidLoadActionID": "view.loaded"    // Optional: String action triggered once after each load of a sub-view, for the app to fill it. Drawing the view again loads nothing: the sub-view and the values set in it stay until the source changes.
    }

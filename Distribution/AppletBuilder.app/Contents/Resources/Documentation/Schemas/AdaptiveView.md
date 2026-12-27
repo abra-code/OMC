@@ -2,7 +2,9 @@
 
 JSON schema and usage documentation for `AdaptiveView`.
 
-Drawn on Apple platforms. The other platforms do not draw it yet.
+Drawn on every platform: Apple platforms, Linux, Windows, Android and the web.
+
+On Android, turning the phone restarts the activity. A window shown with `ActionUI.Render` then starts anew, without what was typed in it, unless the activity handles the change itself (`android:configChanges`) or the app keeps an `ActionUI.LoadedWindow`.
 
 ```jsonc
 // Sources/Views/AdaptiveView.swift
@@ -46,7 +48,9 @@ Drawn on Apple platforms. The other platforms do not draw it yet.
  // Toggle cannot share an id. An id in one layout only exists all the time: its rows can be set while it is not shown.
  //
  // Another layout is a new view: scroll positions and keyboard focus are not kept. Only the layout shown
- // is built, so a picture or a LoadableView in another one loads nothing.
+ // is built, so a picture or a LoadableView in another one loads nothing. An open sheet, cover or popover
+ // stays open when the next layout has its element too; otherwise it closes, its dismiss action fires, and
+ // it stays closed when its layout is shown again.
  //
  // Not for use in a "template", nor in a ScrollView along the direction it scrolls (there is no end to
  // the space there): put the ScrollView in the layouts.

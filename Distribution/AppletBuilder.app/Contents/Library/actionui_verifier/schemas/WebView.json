@@ -24,7 +24,7 @@
         "properties": {
           "injectionTime":   { "types": ["string"],  "required": true,  "enum": ["documentStart","documentEnd"] },
           "source":          { "types": ["string"],  "required": false, "description": "Inline JS string" },
-          "filePath":        { "types": ["string"],  "required": false, "description": "Absolute path to a .js file" },
+          "filePath":        { "types": ["string"],  "required": false, "description": "Path to a .js file (a relative one starts from the folder of the JSON file)" },
           "resourceName":    { "types": ["string"],  "required": false, "description": ".js filename in the app bundle" },
           "forMainFrameOnly":{ "types": ["boolean"], "required": false, "description": "When false, inject into all frames; default false" }
         }

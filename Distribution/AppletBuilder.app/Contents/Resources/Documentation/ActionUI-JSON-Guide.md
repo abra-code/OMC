@@ -150,7 +150,7 @@ Layout follows SwiftUI stacking rules:
 | `HSplitView` | Horizontal split — **macOS** |
 | `VSplitView` | Vertical split — **macOS** |
 | `NavigationSplitView` | Sidebar + detail |
-| `AdaptiveView` | One of several layouts, chosen by the space it is given: a resized window, a turned phone (Apple platforms so far) |
+| `AdaptiveView` | One of several layouts, chosen by the space it is given: a resized window, a turned phone |
 | `Group` | Logical grouping without visual effect |
 | `GroupBox` | Bordered group with optional title |
 | `Section` | Labeled section within Form or List |
