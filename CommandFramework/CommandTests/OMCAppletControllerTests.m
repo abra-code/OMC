@@ -180,9 +180,9 @@ static void RecordRecentDocumentURL(id self, SEL _cmd, NSURL *inURL)
 	OMCAppletTestApplication *application = [[OMCAppletTestApplication alloc] init];
 	NSURL *first = [self makeFile:@"first.txt"];
 	NSURL *second = [self makeFile:@"second.txt"];
-	// Two calls in quick succession, as Finder sends a drop; the web URL is not a file and is left out
+	// Two calls in quick succession, as Finder sends a drop
 	[applet application:(NSApplication *)application openURLs:@[ first ]];
-	[applet application:(NSApplication *)application openURLs:@[ second, [NSURL URLWithString:@"https://example.com/x"] ]];
+	[applet application:(NSApplication *)application openURLs:@[ second ]];
 	XCTAssertEqualObjects([self markerLinesAfter:0.1], (@[]), @"nothing runs before the files are gathered");
 
 	NSArray<NSString *> *lines = [self markerLinesAfter:1.5];
@@ -190,16 +190,6 @@ static void RecordRecentDocumentURL(id self, SEL _cmd, NSURL *inURL)
 	XCTAssertEqualObjects(lines, (@[ expected ]), @"one run with both files");
 	XCTAssertEqualObjects(sNotedRecentURLs, (@[ first, second ]));
 	XCTAssertEqualObjects(application.replies, (@[ @(NSApplicationDelegateReplySuccess) ]));
-}
-
-- (void)testOpeningOnlyURLsThatAreNotFilesRunsNothing
-{
-	OMCAppletController *applet = [self makeApplet];
-	OMCAppletTestApplication *application = [[OMCAppletTestApplication alloc] init];
-	[applet application:(NSApplication *)application openURLs:@[ [NSURL URLWithString:@"https://example.com/x"] ]];
-	XCTAssertEqualObjects([self markerLinesAfter:1.0], (@[]));
-	XCTAssertEqual(application.replies.count, 0u);
-	XCTAssertEqual(sNotedRecentURLs.count, 0u);
 }
 
 - (void)testOpenDocumentWithAURLRunsTheMainCommandWithItAndNotesIt
@@ -229,40 +219,33 @@ static void RecordRecentDocumentURL(id self, SEL _cmd, NSURL *inURL)
 	XCTAssertEqualObjects(sNotedRecentURLs, (@[ first, second ]));
 }
 
-- (NSAppleEventDescriptor *)getURLEvent:(NSString *)inURL
-{
-	NSAppleEventDescriptor *event = [NSAppleEventDescriptor appleEventWithEventClass:kInternetEventClass
-																			  eventID:kAEGetURL
-																	 targetDescriptor:nil
-																			 returnID:kAutoGenerateReturnID
-																		transactionID:kAnyTransactionID];
-	[event setParamDescriptor:[NSAppleEventDescriptor descriptorWithString:inURL] forKeyword:keyDirectObject];
-	return event;
-}
-
-- (void)testAURLEventRunsWhatTheURLAsksFor
+// AppKit gives the delegate a URL on the applet's own scheme with application:openURLs:, as it does files
+- (void)testAURLRunsWhatItAsksFor
 {
 	OMCAppletController *applet = [self makeApplet];
-	[applet handleGetURLEvent:[self getURLEvent:@"omc://exe?commandID=link&text=hello"] withReplyEvent:[NSAppleEventDescriptor nullDescriptor]];
-	[applet handleGetURLEvent:[self getURLEvent:@"omc://other/path"] withReplyEvent:[NSAppleEventDescriptor nullDescriptor]];
+	OMCAppletTestApplication *application = [[OMCAppletTestApplication alloc] init];
+	[applet application:(NSApplication *)application openURLs:@[ [NSURL URLWithString:@"omc://exe?commandID=link&text=a%20b%26c"] ]];
+	[applet application:(NSApplication *)application openURLs:@[ [NSURL URLWithString:@"omc://other/path"] ]];
 	// The main command is not URL_INVOCABLE: refused
-	[applet handleGetURLEvent:[self getURLEvent:@"omc://exe?commandID=main"] withReplyEvent:[NSAppleEventDescriptor nullDescriptor]];
-	// The two commands run at once, so their lines can land in either order
+	[applet application:(NSApplication *)application openURLs:@[ [NSURL URLWithString:@"omc://exe?commandID=main"] ]];
+	// A program can send the applet a URL on any scheme
+	[applet application:(NSApplication *)application openURLs:@[ [NSURL URLWithString:@"https://example.com/x"] ]];
+	// The commands run at once, so their lines can land in any order
 	NSArray<NSString *> *lines = [[self markerLinesAfter:1.0] sortedArrayUsingSelector:@selector(compare:)];
-	XCTAssertEqualObjects(lines, (@[ @"link:hello", @"url:omc://other/path" ]));
+	XCTAssertEqualObjects(lines, (@[ @"link:a b&c", @"url:https://example.com/x", @"url:omc://other/path" ]));
+	XCTAssertEqual(application.replies.count, 0u);
 	XCTAssertEqual(sNotedRecentURLs.count, 0u);
 }
 
-- (void)testAURLEventWithoutAURLRunsNothing
+- (void)testAURLBesideAFileDoesNotBecomeTheMainCommandsFile
 {
 	OMCAppletController *applet = [self makeApplet];
-	NSAppleEventDescriptor *event = [NSAppleEventDescriptor appleEventWithEventClass:kInternetEventClass
-																			  eventID:kAEGetURL
-																	 targetDescriptor:nil
-																			 returnID:kAutoGenerateReturnID
-																		transactionID:kAnyTransactionID];
-	[applet handleGetURLEvent:event withReplyEvent:[NSAppleEventDescriptor nullDescriptor]];
-	XCTAssertEqualObjects([self markerLinesAfter:0.5], (@[]));
+	OMCAppletTestApplication *application = [[OMCAppletTestApplication alloc] init];
+	NSURL *file = [self makeFile:@"beside.txt"];
+	[applet application:(NSApplication *)application openURLs:@[ [NSURL URLWithString:@"omc://exe?commandID=link&text=hello"], file ]];
+	NSArray<NSString *> *lines = [[self markerLinesAfter:1.5] sortedArrayUsingSelector:@selector(compare:)];
+	XCTAssertEqualObjects(lines, (@[ @"link:hello", [@"main:" stringByAppendingString:file.path] ]));
+	XCTAssertEqualObjects(sNotedRecentURLs, (@[ file ]));
 }
 
 - (void)testReopenWithVisibleWindowsDoesNothing

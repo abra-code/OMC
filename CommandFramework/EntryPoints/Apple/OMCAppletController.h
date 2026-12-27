@@ -23,6 +23,4 @@
 // automatically, even with a clearRecentDocuments: item.
 - (void)installOpenRecentMenu;
 
-- (void)handleGetURLEvent:(NSAppleEventDescriptor *)event withReplyEvent:(NSAppleEventDescriptor *)replyEvent;
-
 @end

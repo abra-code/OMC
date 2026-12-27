@@ -163,7 +163,7 @@ Rules for the `exe` URL:
 - When the URL carries no `text`, `$OMC_OBJ_TEXT` is not empty by rule: as in any run with no text context, a command that declares the text object (`__OBJ_TEXT__` in its `COMMAND`, or `OMC_OBJ_TEXT` in its `ENVIRONMENT_VARIABLES`) gets the clipboard text; one that does not gets it empty (`omc_runtime_context_reference.md`, step 2a). Use `$OMC_TRIGGER_URL` to see what the link itself said.
 - A refused URL runs nothing and writes one line to the system log, starting with `OMC: URL refused`, naming the command id and the reason.
 
-Any URL on the applet's scheme whose host is not `exe` runs the command with id `omc.app.handle-url`, if the applet has one, with the whole URL as text context. That command needs no key: receiving URLs is its only purpose.
+Any URL that is sent to the applet, on its own scheme or another one, and whose host is not `exe`, runs the command with id `omc.app.handle-url`, if the applet has one, with the whole URL as text context. That command needs no key: receiving URLs is its only purpose.
 
 Every run started by a URL exports the URL as `$OMC_TRIGGER_URL`. The variable is absent for every other run. It is also set for the commands chained after it (`NEXT_COMMAND_ID`, `omc_next_command`) and for the handlers of a window the command opens.
 
