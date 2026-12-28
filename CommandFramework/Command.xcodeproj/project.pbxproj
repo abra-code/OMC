@@ -1129,6 +1129,7 @@
 				8DC2EF520486A6940098B216 /* Resources */,
 				8DC2EF540486A6940098B216 /* Sources */,
 				8DC2EF560486A6940098B216 /* Frameworks */,
+				1D0A1B2C2F6A0000000000A1 /* Write licenses */,
 				E234FAA20D0FD0FE001A7780 /* Copy Support Executables */,
 				E2A8326F0D147C7300117643 /* Create Support symlink */,
 				1DA31836231D075B00AA5385 /* Create symlink in Frameworks */,
@@ -1323,6 +1324,23 @@
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXShellScriptBuildPhase section */
+		1D0A1B2C2F6A0000000000A1 /* Write licenses */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputPaths = (
+			);
+			name = "Write licenses";
+			outputPaths = (
+				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/Licenses",
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "/bin/bash \"$PROJECT_DIR/../Tools/write-framework-licenses.sh\"\n";
+			showEnvVarsInLog = 0;
+		};
 		1DA31836231D075B00AA5385 /* Create symlink in Frameworks */ = {
 			isa = PBXShellScriptBuildPhase;
 			buildActionMask = 12;

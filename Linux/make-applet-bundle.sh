@@ -24,7 +24,7 @@
 #                                   configuration (debug or release; make-applet-archive.sh
 #                                   makes archives for others from release engines only)
 #       Licenses/                   the licenses of what is linked into the engine's programs
-#                                   (the products' licenses folder, Linux/write-licenses.sh)
+#                                   (the products' licenses folder, Tools/write-licenses.sh)
 #       omc_*.json                  the engine's built-in windows (CommandFramework/BuiltInDocuments)
 #       <lang>.lproj/Private.strings  the engine's own texts (CommandFramework/*.lproj)
 #       Support/                    the support tools (omc_dialog_control, omc_next_command,

@@ -322,10 +322,10 @@ fi
 
 # The licenses of what is linked into the programs, for the bundles made from them
 # (Linux/make-applet-bundle.sh)
-/bin/bash "$SCRIPT_DIR/Linux/write-licenses.sh" "$SCRATCH_PATH/checkouts" "$PRODUCTS_PATH/licenses"
+/bin/bash "$SCRIPT_DIR/Tools/write-licenses.sh" --symbol-icons "$SCRATCH_PATH/checkouts" "$PRODUCTS_PATH/licenses"
 status=$?
 if [ "$status" -ne 0 ]; then
-    echo "Error: the licenses could not be written (Linux/write-licenses.sh status $status)." >&2
+    echo "Error: the licenses could not be written (Tools/write-licenses.sh status $status)." >&2
     exit 1
 fi
 
