@@ -290,6 +290,32 @@ log="$(ab_call_log lib.build.sh update_linux_dependencies "$limited")"
 check "stays limited, and the log says so" "1|GNOME|1" \
     "$("$plister" get count "$info" /CommandAppletLinuxDependencies)|$("$plister" get value "$info" /CommandAppletLinuxDependencies/0/desktops/0)|$(printf '%s\n' "$log" | /usr/bin/grep -c 'needs libwebkitgtk-6.0.so.4 (a WebView), which .* limits to some desktops')"
 
+# A QuickLook needs WebKitGTK for some files only; a WebView needs it always
+preview="$(ab_make_project Preview)"
+info="$preview/Contents/Info.plist"
+listed() { "$plister" get value "$info" "/CommandAppletLinuxDependencies/$1" 2> /dev/null; }
+printf '{"type": "QuickLook"}\n' > "$preview/Contents/Resources/Preview.json"
+ab_call_log lib.build.sh update_linux_dependencies "$preview" > /dev/null
+check "for a QuickLook, WebKitGTK is optional" "libwebkitgtk-6.0.so.4|true|Shows previews of PDF and HTML files|libwebkitgtk-6.0-4|webkitgtk6.0" \
+    "$(listed 0/library)|$(listed 0/optional)|$(listed 0/reason)|$(listed 0/packages/debian)|$(listed 0/packages/fedora)"
+check "and the list is valid" "0" "$(/bin/bash "$OMC_APP_BUNDLE_PATH/Contents/Resources/Linux/install-applet.sh" --dependencies "$plister" "$info" > /dev/null 2>&1; printf %s "$?")"
+printf '{"type": "WebView"}\n' > "$preview/Contents/Resources/Web.json"
+log="$(ab_call_log lib.build.sh update_linux_dependencies "$preview")"
+check "when the applet gets a WebView later, the list stays and the log says so" "1|true|1" \
+    "$("$plister" get count "$info" /CommandAppletLinuxDependencies)|$(listed 0/optional)|$(printf '%s\n' "$log" | /usr/bin/grep -c 'needs libwebkitgtk-6.0.so.4 (a WebView), which CommandAppletLinuxDependencies has as optional')"
+"$plister" remove "$info" /CommandAppletLinuxDependencies > /dev/null
+ab_call_log lib.build.sh update_linux_dependencies "$preview" > /dev/null
+check "with both, WebKitGTK is needed" "1|Shows web pages|" \
+    "$("$plister" get count "$info" /CommandAppletLinuxDependencies)|$(listed 0/reason)|$(listed 0/optional)"
+# A QuickLook does not make optional what the build needs for another reason
+/bin/rm -f "$preview/Contents/Resources/Web.json"
+"$plister" remove "$info" /CommandAppletLinuxDependencies > /dev/null
+"$plister" insert CommandEngineLinuxRequires array "$info" / > /dev/null
+"$plister" append string libwebkitgtk-6.0.so.4 "$info" /CommandEngineLinuxRequires > /dev/null
+ab_call_log lib.build.sh update_linux_dependencies "$preview" > /dev/null
+check "a QuickLook and WebKitGTK from CommandEngineLinuxRequires: needed" "1|" \
+    "$("$plister" get count "$info" /CommandAppletLinuxDependencies)|$(listed 0/optional)"
+
 # The package of a library, asked of dpkg and rpm: both replaced, on a Fedora that has dpkg too
 printf '#!/bin/bash\nexit 1\n' > "$system/dpkg-query"
 printf '#!/bin/bash\nprintf "here-fedora\\n"\n' > "$system/rpm"

@@ -86,7 +86,7 @@ Use `desktops` for what belongs to one desktop, such as a program that only GNOM
 
 A package is one plain package name. Anything else a package manager accepts, such as an option, a path or a version, is refused: **Build** stops with an error.
 
-AppletBuilder adds to the list at each build, and never changes what the author wrote: WebKitGTK for a WebView and libshumate for a Map, with their packages, and, when it builds on Linux, the libraries the applet's own programs link, with the package that has each on that system. So an applet with programs of its own, built on Debian or Ubuntu, needs its Fedora packages added by hand or by a build on Fedora. A `CommandEngineLinuxRequires` list from AppletBuilder 6.0 is moved into the new one.
+AppletBuilder adds to the list at each build, and never changes what the author wrote: WebKitGTK for a WebView and libshumate for a Map, WebKitGTK as optional for a QuickLook (it shows PDF and HTML files with it), with their packages, and, when it builds on Linux, the libraries the applet's own programs link, with the package that has each on that system. So an applet with programs of its own, built on Debian or Ubuntu, needs its Fedora packages added by hand or by a build on Fedora. A `CommandEngineLinuxRequires` list from AppletBuilder 6.0 is moved into the new one.
 
 ### Distributing an applet
 

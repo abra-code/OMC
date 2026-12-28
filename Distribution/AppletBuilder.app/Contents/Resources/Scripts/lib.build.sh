@@ -688,7 +688,8 @@ update_linux_installer() {
 # find out about, and their packages; what is there already stays as the author wrote it, and an item
 # the applet no longer needs is not taken away:
 # - the libraries ActionUI loads by name for the elements its documents use: a WebView needs
-#   WebKitGTK, a Map libshumate. Found from every ActionUI document in the bundle's Resources (any
+#   WebKitGTK, a Map libshumate, and a QuickLook WebKitGTK for PDF and HTML files only, so it is
+#   optional then. Found from every ActionUI document in the bundle's Resources (any
 #   *.json, also in *.lproj; not in a Documentation folder, whose element documents are examples). On
 #   both systems: the list must be right when an applet built on a Mac is made into a Linux bundle.
 # - on Linux, what the applet's own programs link (linux_program_requires), with the package that has
@@ -701,15 +702,31 @@ update_linux_dependencies() {
     if [ ! -d "$resources" ] || [ ! -f "$info_plist" ]; then
         return 0
     fi
-    # One "<soname><TAB><why>" line per library
+    # One "<soname><TAB><why>" line per library, with "<TAB>optional" after one the applet works without
     local tab="$(printf '\t')"
     local wanted=""
+    # The optional ones last: one needed for another reason too is added as needed first
+    local wanted_optional=""
     local element
     # "type:linux" too: ActionUI's platform filter makes it the element's type on Linux
-    for element in WebView:libwebkitgtk-6.0.so.4 Map:libshumate-1.0.so.1; do
+    for element in WebView:libwebkitgtk-6.0.so.4 Map:libshumate-1.0.so.1 QuickLook:libwebkitgtk-6.0.so.4:optional; do
+        local library="${element#*:}"
+        local need=""
+        case "$library" in
+            *:optional)
+                library="${library%:optional}"
+                need="${tab}optional"
+                ;;
+        esac
+        case "$wanted" in
+            *"$library"*) continue ;; # needed anyway
+        esac
         local found="$(/usr/bin/grep -rlE --include='*.json' --exclude-dir=Documentation "\"type(:linux)?\"[[:space:]]*:[[:space:]]*\"${element%%:*}\"" "$resources" 2>/dev/null | /usr/bin/head -n 1)"
-        if [ -n "$found" ]; then
-            wanted="$wanted${element#*:}${tab}a ${element%%:*}
+        if [ -n "$found" ] && [ -n "$need" ]; then
+            wanted_optional="$wanted_optional$library${tab}a ${element%%:*}$need
+"
+        elif [ -n "$found" ]; then
+            wanted="$wanted$library${tab}a ${element%%:*}
 "
         fi
     done
@@ -730,6 +747,10 @@ $("$plister_tool" get value "$info_plist" "/CommandEngineLinuxRequires/$index" 2
         done
     elif [ -n "$old_type" ]; then
         ab_log "CommandEngineLinuxRequires in the Info.plist is not a list: left as it is"
+    fi
+    if [ -n "$wanted_optional" ]; then
+        wanted="$wanted
+$wanted_optional"
     fi
     if [ -z "$wanted" ] && [ "$old_type" != "array" ]; then
         return 0
@@ -762,7 +783,14 @@ $("$plister_tool" get value "$info_plist" "/CommandEngineLinuxRequires/$index" 2
         if [ -z "$soname" ]; then
             continue
         fi
-        add_linux_library "$info_plist" "$soname" "$why"
+        local optional=""
+        case "$why" in
+            *"$tab"optional)
+                why="${why%"$tab"optional}"
+                optional="optional"
+                ;;
+        esac
+        add_linux_library "$info_plist" "$soname" "$why" "$optional"
         local add_status=$?
         if [ "$add_status" -ne 0 ]; then
             ab_log "Cannot add $soname to CommandAppletLinuxDependencies"
@@ -787,11 +815,12 @@ $("$plister_tool" get value "$info_plist" "/CommandEngineLinuxRequires/$index" 2
 
 # Puts a library into the Info.plist's CommandAppletLinuxDependencies (a list that is there), with the
 # packages known for it. An item the list has already gets only the packages of systems it has none for;
-# when its author limited it to some desktops it stays so, and the log says it.
-add_linux_library() { # <Info.plist> <soname> <why>
+# when it is limited to some desktops, or optional, it stays so, and the log says it.
+add_linux_library() { # <Info.plist> <soname> <why> <"optional" when the applet works without it, or empty>
     local info_plist="$1"
     local soname="$2"
     local why="$3"
+    local optional="$4"
     local list="/CommandAppletLinuxDependencies"
     local status
     local index="$("$plister_tool" find string "$soname" "$info_plist" "$list" library 2> /dev/null)"
@@ -802,6 +831,9 @@ add_linux_library() { # <Info.plist> <soname> <why>
             libwebkitgtk-6.0.so.4) reason="Shows web pages" ;;
             libshumate-1.0.so.1) reason="Shows maps" ;;
         esac
+        if [ "$soname" = "libwebkitgtk-6.0.so.4" ] && [ -n "$optional" ]; then
+            reason="Shows previews of PDF and HTML files"
+        fi
         # The item is made in a file of its own and added whole: one left without its library, when
         # plister fails halfway, would stop every later build
         local item_file
@@ -813,17 +845,22 @@ add_linux_library() { # <Info.plist> <soname> <why>
         "$plister_tool" set dict "$item_file" / > /dev/null &&
             "$plister_tool" insert library string "$soname" "$item_file" / > /dev/null &&
             { [ -z "$reason" ] || "$plister_tool" insert reason string "$reason" "$item_file" / > /dev/null; } &&
+            { [ -z "$optional" ] || "$plister_tool" insert optional bool true "$item_file" / > /dev/null; } &&
             "$plister_tool" append copy "$item_file" / "$info_plist" "$list" > /dev/null
         status=$?
         /bin/rm -f -- "$item_file"
         if [ "$status" -ne 0 ]; then
             return 1
         fi
-        ab_log "Linux: the applet needs $soname ($why); added to CommandAppletLinuxDependencies"
+        ab_log "Linux: the applet needs $soname ($why); added to CommandAppletLinuxDependencies${optional:+ as optional}"
     else
         local desktops_type="$("$plister_tool" get type "$info_plist" "$list/$index/desktops" 2> /dev/null)"
         if [ -n "$desktops_type" ]; then
             ab_log "Linux: the applet needs $soname ($why), which CommandAppletLinuxDependencies limits to some desktops: on others it is not installed"
+        fi
+        local listed_optional="$("$plister_tool" get value "$info_plist" "$list/$index/optional" 2> /dev/null)"
+        if [ -z "$optional" ] && [ "$listed_optional" = "true" ]; then
+            ab_log "Linux: the applet needs $soname ($why), which CommandAppletLinuxDependencies has as optional"
         fi
     fi
     local entry
