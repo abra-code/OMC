@@ -15,7 +15,7 @@
 #      - required or optional, as the applet declares: the distribution packages of the libraries and
 #        programs it uses (dependency lines in install-info: a web view's WebKitGTK, ...) that are
 #        missing, as the applet's install-applet.sh --plan names them; --no-optional leaves the
-#        optional ones out;
+#        optional ones out, and one that only other desktops need is not offered;
 #      - optional: the Command Engine plug-in of this desktop's file manager
 #        (command-engine-files-nautilus, -dolphin or -thunar), which gives the applet's folder a
 #        "Launch <Name>" item and shows the applet's file services, unless --no-plugin or
@@ -296,6 +296,21 @@ while IFS= read -r line; do
                 library_packages+=("$package")
                 screen_lines+=("$package|required|$purpose")
             fi
+            continue
+            ;;
+        desktop\|*)
+            # Whether it is needed is not known here. These come after all the others
+            IFS='|' read -r kind first package need purpose desktops <<< "$line"
+            if [ "$need" = "optional" ] && [ "$want_optional" -eq 0 ]; then
+                continue
+            fi
+            case " ${library_packages[*]} ${optional_packages[*]} " in
+                *" $package "*) continue ;;
+            esac
+            if [ "$package" = "-" ]; then
+                package="$first"
+            fi
+            notes+=("No desktop session here (no XDG_CURRENT_DESKTOP), so $package (${purpose:-which $applet_name uses}), needed only on ${desktops// /, }, is not installed: run ./install.sh in a terminal on the desktop for it.")
             continue
             ;;
     esac
