@@ -1084,7 +1084,9 @@ ShowAddOnElements(GApplication *inApp, const char *inUUID, const char *inPNGName
 		{"type": "RichText", "id": 1, "properties": {"markdown": "**Rich** text"}},
 		{"type": "Diff", "id": 2, "properties": {"oldText": "one\ntwo\n", "newText": "one\nthree\n"}},
 		{"type": "CachedImage", "id": 3, "properties": {"intrinsicSize": {"width": 32, "height": 32}}},
-		{"type": "HostSurface", "id": 4, "properties": {"surfaceName": "omc.test.surface", "idealWidth": 64, "idealHeight": 32}}]})";
+		{"type": "HostSurface", "id": 4, "properties": {"surfaceName": "omc.test.surface", "idealWidth": 64, "idealHeight": 32}},
+		{"type": "QuickLook", "id": 5, "properties": {"filePath": "/etc/hostname"}},
+		{"type": "Chat", "id": 6}]})";
 	GtkWidget *window = adw_application_window_new(GTK_APPLICATION(inApp));
 	gtk_window_set_default_size(GTK_WINDOW(window), 480, 400);
 	outLoaded = actionUILoadIntoHostWindowFromJSON(window, document, inUUID, nullptr);
@@ -1113,10 +1115,10 @@ RunAddOnChecks(GApplication *inApp)
 	bool loaded = false;
 	std::vector<std::string> before = ShowAddOnElements(inApp, "5B4C3D2E-0000-4000-8000-00000000AA03", "addons-before", loaded);
 	Check("before registration the add-on elements are placeholders",
-			loaded && (Joined(before) == "RichText, Diff, CachedImage, HostSurface"), loaded ? Joined(before) : "not loaded");
+			loaded && (Joined(before) == "RichText, Diff, CachedImage, HostSurface, QuickLook, Chat"), loaded ? Joined(before) : "not loaded");
 	OMCRegisterActionUIAddOns();
 	std::vector<std::string> after = ShowAddOnElements(inApp, "5B4C3D2E-0000-4000-8000-00000000AA04", "addons-after", loaded);
-	Check("registered: RichText, Diff, CachedImage and HostSurface render", loaded && after.empty(), loaded ? Joined(after) : "not loaded");
+	Check("registered: RichText, Diff, CachedImage, HostSurface, QuickLook and Chat render", loaded && after.empty(), loaded ? Joined(after) : "not loaded");
 }
 
 #pragma mark - About window

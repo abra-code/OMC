@@ -16,6 +16,7 @@ Command CommandFramework/OMC.cpp
 Command CommandFramework/OMCActionUIControls.cpp
 Command CommandFramework/OMCActionUIDeclaredMaximum.cpp
 Command CommandFramework/OMCActionUIDialog.mm
+Command CommandFramework/OMCActionUIAddOns.cpp
 Command CommandFramework/OMCActionUIDocumentLookup.cpp
 Command CommandFramework/OMCActionUIModelLifetime.cpp
 Command CommandFramework/OMCActionUIRemoteHost.cpp
@@ -62,7 +63,6 @@ Command CommandFramework/Platform/Linux/OMCHostInfo.cpp
 Command CommandFramework/Platform/Linux/OMCClipboard.cpp
 Command CommandFramework/Platform/Linux/OMCClipboardServer.cpp
 Command CommandFramework/Platform/Linux/OMCActionUIModels.cpp
-Command CommandFramework/Platform/Linux/OMCActionUIAddOns.cpp
 Command CommandFramework/Platform/Linux/OMCTestPlatform.cpp
 Command CommandFramework/Platform/Linux/OMCAppShell.cpp
 Command CommandFramework/Platform/Linux/OMCDesktopRegistration.cpp

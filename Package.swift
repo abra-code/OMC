@@ -121,11 +121,13 @@ let package = Package(
         .package(path: "../ActionUI"),
         // ActionUI's add-ons with a Linux element (OMCRegisterActionUIAddOns): each links ActionUI's
         // ActionUIStatic, the same ActionUI module as above, and most fetch a package from GitHub
-        // (RichText, AsyncImageCache, DiffView), so the first build needs the network
+        // (RichText, AsyncImageCache, DiffView, ChatView), so the first build needs the network
         .package(path: "../ActionUI/Add-ons/ActionUIRichText"),
         .package(path: "../ActionUI/Add-ons/ActionUICachedImage"),
         .package(path: "../ActionUI/Add-ons/ActionUIDiff"),
         .package(path: "../ActionUI/Add-ons/ActionUIHostSurface"),
+        .package(path: "../ActionUI/Add-ons/ActionUIQuickLook"),
+        .package(path: "../ActionUI/Add-ons/ActionUIChat"),
     ],
     targets: [
         .target(name: "CYYJSON", path: "Linux/Targets/CYYJSON", publicHeadersPath: ".", cSettings: cSettings),
@@ -149,6 +151,11 @@ let package = Package(
                 .product(name: "ActionUICachedImage", package: "ActionUICachedImage"),
                 .product(name: "ActionUIDiff", package: "ActionUIDiff"),
                 .product(name: "ActionUIHostSurface", package: "ActionUIHostSurface"),
+                .product(name: "ActionUIQuickLook", package: "ActionUIQuickLook"),
+                // Not the umbrella ActionUIChat: the ACP transports are registered on request only
+                .product(name: "ActionUIChatCore", package: "ActionUIChat"),
+                .product(name: "ActionUIChatOpenAI", package: "ActionUIChat"),
+                .product(name: "ActionUIChatACP", package: "ActionUIChat"),
             ],
             path: "Linux/Targets/Command",
             publicHeadersPath: ".",

@@ -661,7 +661,7 @@ omc_dialog_control "$OMC_ACTIONUI_WINDOW_UUID" 11 omc_remove_element
 
 ### Chat Windows with ACP Agents (`CommandChatEnablesACP`)
 
-The `Chat` element's `acp` protocol starts an Agent Client Protocol (ACP) agent as a local process, and `acp-remote` reaches an agent on another machine through a bridge. The engine makes these two transports available only to an applet whose `Info.plist` asks for them:
+The `Chat` element's `acp` protocol starts an Agent Client Protocol (ACP) agent as a local process (macOS only), and `acp-remote` reaches an agent on another machine through a bridge. The engine makes these two transports available only to an applet whose `Info.plist` asks for them:
 
 ```xml
 <key>CommandChatEnablesACP</key>
