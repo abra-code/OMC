@@ -145,7 +145,7 @@ MyApplet.app/
     Info.plist                     XML, never binary
     Linux/MyApplet                 the executable (CFBundleExecutable, the bundle's name)
     Linux/install-applet.sh
-    Frameworks/Command.framework/  the engine, with its tools in Support/
+    Frameworks/Command.framework/  the engine, with its tools in Support/ and the licenses of its parts in Licenses/
     Resources/                     Command.json, scripts, ActionUI JSON, Credits.md, the icon
     Library/                       embedded Python, Python packages (optional)
 ```

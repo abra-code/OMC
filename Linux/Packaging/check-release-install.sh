@@ -165,6 +165,12 @@ runtime_folder="/usr/lib/command-engine/swift-$runtime_version"
 if [ ! -f "$runtime_folder/libswiftCore.so" ]; then
     fail "the runtime package installed no $runtime_folder/libswiftCore.so"
 fi
+# The licenses of what the packages and the engine carry
+for license in "$runtime_folder/LICENSE-Swift.txt" "$app/Contents/Frameworks/Command.framework/Licenses/LICENSE-ActionUI.txt" "$app/Contents/Frameworks/Command.framework/Licenses/LICENSE-MaterialSymbols.txt"; do
+    if [ ! -s "$license" ]; then
+        fail "no license at $license"
+    fi
+done
 listing="$work/bundle-files"
 /usr/bin/find "$app" -path "$app/Contents/Library/Python" -prune -o -type f -print > "$listing"
 status=$?

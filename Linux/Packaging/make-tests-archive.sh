@@ -9,7 +9,7 @@
 # folder of the same name:
 #   products/   the build's programs as the tests use them: CommandApplet and its support tools,
 #               ActionUI's helpers, OMCLinuxUITests, OMCLinuxPortTests, AlertTests, NotifyTests, the master applet
-#               CommandApplet.app, swift-runtime-info; each loose program's library search path must
+#               CommandApplet.app, licenses, swift-runtime-info; each loose program's library search path must
 #               be the bundles' (bundle_runpath: the runtime package's folder), as build-linux.sh
 #               links them, and nothing of the build folder's;
 #               Frameworks/Command.framework is a link into CommandApplet.app (OMCLinuxUITests looks
@@ -171,6 +171,12 @@ done
 status=$?
 if [ "$status" -ne 0 ]; then
     printf 'Cannot copy %s\n' "$runtime_file" >&2
+    exit 1
+fi
+/bin/cp -R -- "$products/licenses" "$kit/products/licenses"
+status=$?
+if [ "$status" -ne 0 ]; then
+    printf 'Cannot copy %s\n' "$products/licenses" >&2
     exit 1
 fi
 /bin/cp -a -- "$products/CommandApplet.app" "$kit/products/CommandApplet.app"

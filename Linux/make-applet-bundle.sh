@@ -23,6 +23,8 @@
 #                                   swift-runtime-versions), that folder, and the build's
 #                                   configuration (debug or release; make-applet-archive.sh
 #                                   makes archives for others from release engines only)
+#       Licenses/                   the licenses of what is linked into the engine's programs
+#                                   (the products' licenses folder, Linux/write-licenses.sh)
 #       omc_*.json                  the engine's built-in windows (CommandFramework/BuiltInDocuments)
 #       <lang>.lproj/Private.strings  the engine's own texts (CommandFramework/*.lproj)
 #       Support/                    the support tools (omc_dialog_control, omc_next_command,
@@ -107,6 +109,10 @@ done
 bundle_runpath="$(/usr/bin/sed -n 's/^bundle_runpath=//p' "$products/swift-runtime-info" 2>/dev/null)"
 if [ -z "$bundle_runpath" ]; then
     printf 'No bundle_runpath in %s: build the products with build-linux.sh\n' "$products/swift-runtime-info" >&2
+    exit 1
+fi
+if [ ! -f "$products/licenses/LICENSE-ActionUI.txt" ]; then
+    printf 'No licenses in %s: build the products with build-linux.sh\n' "$products/licenses" >&2
     exit 1
 fi
 if [ ! -x /usr/bin/python3 ]; then
@@ -436,6 +442,7 @@ if [ "$status" -ne 0 ]; then
     printf 'Cannot copy %s into the framework\n' "$products/swift-runtime-info" >&2
     exit 1
 fi
+copy_item "$products/licenses" "$framework/Licenses"
 for document in "$omc_root/CommandFramework/BuiltInDocuments"/*.json; do
     /bin/cp -- "$document" "$framework/"
     status=$?

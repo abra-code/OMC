@@ -13,7 +13,7 @@
 # The libraries are what the products need, found from the products themselves: the libraries each
 # program names (readelf -d NEEDED) that are in the toolchain's runtime folder, and what those name in
 # turn. Programs: CommandApplet, the support tools, and ActionUI's helpers when build-linux.sh put
-# them beside the products.
+# them beside the products. Swift's license (ActionUI's Licenses/LICENSE-Swift.txt) goes with them.
 #
 # Usage: make-swift-runtime-deb.sh <products folder> <output folder>
 #   The products folder is build-linux.sh's (with its swift-runtime-info file); the package is
@@ -145,6 +145,17 @@ for library in $libraries; do
     fi
     /bin/chmod 644 "$library_folder/$library"
 done
+
+# Swift's license, in the libraries' folder: the .rpm made from this package takes that folder
+script_folder="$(CDPATH= cd -P -- "$(/usr/bin/dirname -- "$0")" && pwd)"
+swift_license="$script_folder/../../../ActionUI/Licenses/LICENSE-Swift.txt"
+/bin/cp -- "$swift_license" "$library_folder/LICENSE-Swift.txt"
+status=$?
+if [ "$status" -ne 0 ]; then
+    printf 'Cannot copy %s (ActionUI is expected beside OMC)\n' "$swift_license" >&2
+    exit 1
+fi
+/bin/chmod 644 "$library_folder/LICENSE-Swift.txt"
 
 # The C and C++ libraries the runtime itself names, at least the build machine's glibc release
 glibc_version="$(/usr/bin/dpkg-query -W -f='${Version}' libc6 2>/dev/null | /usr/bin/sed 's/-.*//')"

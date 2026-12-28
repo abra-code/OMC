@@ -320,6 +320,15 @@ if [ "$status" -ne 0 ]; then
     exit 1
 fi
 
+# The licenses of what is linked into the programs, for the bundles made from them
+# (Linux/make-applet-bundle.sh)
+/bin/bash "$SCRIPT_DIR/Linux/write-licenses.sh" "$SCRATCH_PATH/checkouts" "$PRODUCTS_PATH/licenses"
+status=$?
+if [ "$status" -ne 0 ]; then
+    echo "Error: the licenses could not be written (Linux/write-licenses.sh status $status)." >&2
+    exit 1
+fi
+
 # ActionUI's own programs that applets carry as helpers (AppletBuilder's Contents/Helpers: the
 # viewer for previews, the Swift verifier), built for Linux from their packages in the ActionUI
 # checkout, each in a scratch folder of its own, and put beside the products:
