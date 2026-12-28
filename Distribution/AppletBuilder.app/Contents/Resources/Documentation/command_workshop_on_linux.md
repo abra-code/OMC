@@ -80,6 +80,9 @@ An applet declares the libraries and programs it needs from the system, beyond t
 | `packages` | The package that has it, by system: an `ID` of `/etc/os-release`. `debian` also stands for Ubuntu and other systems that name it in `ID_LIKE`; a system's own key, such as `ubuntu`, comes first |
 | `reason` | What the applet uses it for, shown to the user. May be left out |
 | `optional` | `true` when the applet works without it: it is offered (`--no-optional` leaves it out), and `--check` does not count it as missing. May be left out |
+| `desktops` | A list of the desktops that need it, by their names in `XDG_CURRENT_DESKTOP`, such as `GNOME`, `KDE` or `XFCE`; upper or lower case does not matter. On another desktop it is not offered and not missing. May be left out: then every desktop needs it |
+
+Use `desktops` for what belongs to one desktop, such as a program that only GNOME's file manager starts: its package can bring much of that desktop with it. Where there is no desktop session, such as over ssh, the scripts cannot tell which desktop it is: they do not install such a package, and say so.
 
 A package is one plain package name. Anything else a package manager accepts, such as an option, a path or a version, is refused: **Build** stops with an error.
 

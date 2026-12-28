@@ -24,6 +24,9 @@ check "a library, its packages, and its reason on one line" \
     "library|libarchive.so.13|debian=libarchive13t64 fedora=libarchive|required|Opens   makes archives" "$(dependencies | /usr/bin/sed -n 1p)"
 check "an optional program" "program|/usr/bin/file|debian=file|optional|" "$(dependencies | /usr/bin/sed -n 2p)"
 check "one with no package" "library|liby.so.2||required|" "$(dependencies | /usr/bin/sed -n 3p)"
+declare_list '[{"program": "/usr/bin/x", "desktops": ["GNOME", "X-Cinnamon"], "reason": "Shows"}, {"library": "liby.so.2", "desktops": ["KDE"]}]'
+check "one for some desktops has their names at the end" "0|program|/usr/bin/x||required|Shows|GNOME X-Cinnamon" "$(usable)|$(dependencies | /usr/bin/sed -n 1p)"
+check "after an empty reason too" "library|liby.so.2||required||KDE" "$(dependencies | /usr/bin/sed -n 2p)"
 printf '{"Other": 1}\n' > "$sample"
 check "none declared is fine" "0|" "$(usable)|$(dependencies)"
 
@@ -45,6 +48,14 @@ check "a library with a path" "1" "$(problem_of '[{"library": "/usr/lib/libx.so"
 check "a program without one" "1" "$(problem_of '[{"program": "file"}]' | /usr/bin/grep -c 'not a full path')"
 check "packages that are not a dictionary" "1" "$(problem_of '[{"library": "libx.so.1", "packages": "x"}]' | /usr/bin/grep -c 'not a dictionary')"
 check "a system that is none" "1" "$(problem_of '[{"library": "libx.so.1", "packages": {"My System": "x"}}]' | /usr/bin/grep -c 'not an ID')"
+problem_with_desktops() { declare_list '[{"library": "libx.so.1", "desktops": '"$1"'}]'; problems; }
+for desktops in '"GNOME"' '[]' '{"GNOME": true}' 'true'; do
+    check "desktops that are $desktops" "1" "$(problem_with_desktops "$desktops" | /usr/bin/grep -c 'desktops that are not a list of names')"
+done
+for desktop in 'GNOME KDE' 'a|b' 'a:b' '' '*'; do
+    desktops='["GNOME", "'"$desktop"'"]'
+    check "a desktop named '$desktop'" "1" "$(problem_with_desktops "$desktops" | /usr/bin/grep -c 'a desktop that is not a name')"
+done
 check "not a list" "1" "$(problem_of '"x"' | /usr/bin/grep -c 'not a list')"
 declare_list '[{"reason": "x"}, {"library": "libx.so.1"}]'
 check "a good item beside a bad one is still read" "1|library|libx.so.1||required|" "$(usable)|$(dependencies)"
@@ -197,7 +208,55 @@ applet_declares '[{"library": "libhere.so.1"}]'
 run_applet_script --install-packages --yes
 check "with everything there, nothing runs" "0|" "$ran|$(installs)"
 
-section "7. the build adds to the list"
+section "7. what only some desktops need"
+# XDG_CURRENT_DESKTOP is the first argument; the others are the script's
+applet_on() { local desktop="$1"; shift; : > "$apt_log"; output="$(XDG_CURRENT_DESKTOP="$desktop" /bin/bash "$applet/Contents/Linux/install-applet.sh" "$@" 2>&1 < /dev/null)"; ran=$?; }
+install_on() {
+    local desktop="$1"
+    shift
+    : > "$apt_log"
+    output="$(XDG_CURRENT_DESKTOP="$desktop" /bin/bash "$archive/install.sh" --to "$OMCTEST_WORK/installed" --no-register "$@" 2>&1 < /dev/null)"
+    ran=$?
+}
+applet_declares "[$two, {\"program\": \"/nonexistent/x\", \"packages\": {\"debian\": \"viewer\"}, \"optional\": true, \"reason\": \"Shows it in Files\", \"desktops\": [\"Gnome\", \"X-Cinnamon\"]}]"
+for desktop in GNOME ubuntu:GNOME GNOME-Classic:GNOME X-Cinnamon; do
+    applet_on "$desktop" --install-packages --yes
+    check "it is installed on $desktop" "0|need-ubuntu viewer|" "$ran|$(installs)"
+    install_on "$desktop" --yes
+    check "by install.sh too" "0|need-ubuntu viewer|" "$ran|$(installs)"
+done
+for desktop in KDE XFCE GNOME-Flashback; do
+    applet_on "$desktop" --install-packages --yes
+    check "not on $desktop, and nothing is said of it" "0|need-ubuntu||0" "$ran|$(installs)|$(says 'viewer\|nonexistent')"
+    install_on "$desktop" --yes
+    check "nor by install.sh" "0|need-ubuntu||0" "$ran|$(installs)|$(says 'viewer\|nonexistent')"
+done
+applet_on "" --install-packages --yes
+check "with no desktop session it is left out, and named" "0|need-ubuntu||1" \
+    "$ran|$(installs)|$(says '^Not offered, as this is no desktop session.* optional program /nonexistent/x, only needed on Gnome, X-Cinnamon$')"
+install_on "" --yes
+check "by install.sh too" "0|need-ubuntu||1" "$ran|$(installs)|$(says 'so viewer (Shows it in Files), needed only on Gnome, X-Cinnamon, is not installed')"
+install_on "" --yes --no-optional
+check "but not when the optional ones are left out anyway" "0|need-ubuntu||0" "$ran|$(installs)|$(says 'viewer')"
+
+applet_declares '[{"library": "libneed.so.1", "packages": {"debian": "need"}, "desktops": ["KDE"]}, {"program": "/bin/sh", "desktops": ["KDE"]}]'
+applet_on KDE --check
+check "--check counts a required one on its desktop" "1|1" "$ran|$(says '^Required library libneed.so.1: MISSING')"
+applet_on GNOME --check
+check "not on another" "0|1" "$(says 'MISSING')|$(says '^Required library libneed.so.1: not needed on this desktop, only on KDE$')"
+check "one that is there is found on any" "1" "$(says '^Required program /bin/sh: found$')"
+applet_on "" --check
+check "nor with no desktop session" "0|1" "$(says 'MISSING')|$(says '^Required library libneed.so.1: not installed; only needed on KDE, and this is no desktop session')"
+applet_on GNOME --install-packages --yes
+check "where nothing is needed, nothing runs" "0||1" "$ran|$(installs)|$(says '^Everything Sample declares it needs here is installed')"
+applet_on "" --install-packages --yes
+check "and where that is not known, it is not said" "0||0" "$ran|$(installs)|$(says '^Everything')"
+
+applet_declares '[{"program": "/nonexistent/x", "packages": {"debian": "need"}, "desktops": ["KDE"]}, {"library": "libneed.so.1", "packages": {"debian": "need"}, "optional": true}]'
+install_on "" --yes
+check "a package that is needed anyway is not named as left out" "0|need||0" "$ran|$(installs)|$(says 'No desktop session here.*need ')"
+
+section "8. the build adds to the list"
 # plister replaced by one that fails at the call named by its first two arguments
 failing="$OMCTEST_WORK/failing-plister"
 cat > "$failing" <<STUB
@@ -220,6 +279,16 @@ for call in "set dict" "insert library" "append copy"; do
 done
 check "the next build then moves it" "0|1|libsample.so.7|" \
     "$(update_with none)|$("$plister" get count "$info" /CommandAppletLinuxDependencies)|$("$plister" get value "$info" /CommandAppletLinuxDependencies/0/library)|$("$plister" get type "$info" /CommandEngineLinuxRequires 2> /dev/null)"
+
+# A library the build finds too, on an item its author limited to some desktops
+limited="$(ab_make_project Limited)"
+info="$limited/Contents/Info.plist"
+printf '{"type": "WebView"}\n' > "$limited/Contents/Resources/Web.json"
+declare_list '[{"library": "libwebkitgtk-6.0.so.4", "packages": {"debian": "x", "fedora": "y"}, "desktops": ["GNOME"]}]'
+"$plister" insert CommandAppletLinuxDependencies copy "$sample" /CommandAppletLinuxDependencies "$info" / > /dev/null
+log="$(ab_call_log lib.build.sh update_linux_dependencies "$limited")"
+check "stays limited, and the log says so" "1|GNOME|1" \
+    "$("$plister" get count "$info" /CommandAppletLinuxDependencies)|$("$plister" get value "$info" /CommandAppletLinuxDependencies/0/desktops/0)|$(printf '%s\n' "$log" | /usr/bin/grep -c 'needs libwebkitgtk-6.0.so.4 (a WebView), which .* limits to some desktops')"
 
 # The package of a library, asked of dpkg and rpm: both replaced, on a Fedora that has dpkg too
 printf '#!/bin/bash\nexit 1\n' > "$system/dpkg-query"
@@ -258,7 +327,7 @@ if [ -f /etc/os-release ]; then
         "$("$plister" get value "$OMCTEST_WORK/Cloned.app/Contents/Info.plist" /CommandAppletLinuxDependencies/0/library)"
 fi
 
-section "8. the archive carries the declaration"
+section "9. the archive carries the declaration"
 check "install-applet.sh has what make-applet-archive.sh looks for" "1|1" \
     "$(/usr/bin/grep -c '^declared_dependencies()' "$linux_scripts/install-applet.sh")|$(/usr/bin/grep -c "'^declared_dependencies()'" "$linux_scripts/make-applet-archive.sh")"
 

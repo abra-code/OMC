@@ -12,7 +12,8 @@
 #                 - the libraries and programs it declares in its Info.plist
 #                   (CommandAppletLinuxDependencies, see declared_dependencies below), such as
 #                   libwebkitgtk-6.0.so.4 for web pages. This script knows no applet's needs itself:
-#                   what is needed, what for, and the package that has it all come from there;
+#                   what is needed, what for, and the package that has it all come from there. One
+#                   for other desktops than this one is not counted as missing;
 #                 - the libraries its own programs link (ldd): the helpers it carries
 #                   (Contents/Helpers), programs and libraries in Contents/Resources and
 #                   Contents/Library (an embedded Python);
@@ -29,7 +30,8 @@
 #                 Ubuntu, refreshing its package lists first; dnf on Fedora), after showing them and
 #                 what each is for, and the user agrees: asked in a terminal, or --yes. As root
 #                 directly, else with sudo in a terminal or pkexec without one. --no-optional leaves
-#                 out what the applet works without.
+#                 out what the applet works without. What is for other desktops than this one is
+#                 not offered.
 #   --register    adds this copy to the desktop's app list and lists its file services (the engine's
 #                 linux-app-entry.py and command-services.py, with the system's python3), gives the
 #                 applet's folder its icon in the file managers (update_folder_icon), then checks
@@ -48,13 +50,17 @@
 #                 macOS too), and what is wrong with the declaration on standard error, with status 1.
 #                 For make-applet-archive.sh and AppletBuilder's validation. A line is
 #                 "library|<soname>|<system>=<package> ...|required or optional|<reason>", or
-#                 "program|<path>|..." the same.
+#                 "program|<path>|..." the same; for one that only some desktops need, "|" and their
+#                 names, with spaces between them, follow.
 #   --plan [<dependency line>...]
 #                 for install.sh, which runs it before the command-engine packages may be there
 #                 (it runs nothing of the bundle's), changing nothing: a line for each dependency
 #                 (as --dependencies prints it) this machine has not got, the required ones first,
 #                 "dependency|<library or program>|<package>|required or optional|<reason>", the
-#                 package "-" when the applet names none for this system; then this desktop's file manager plug-in,
+#                 package "-" when the applet names none for this system. One for other desktops
+#                 than this one is left out; with no desktop session, where that is not known,
+#                 its line comes after these, as "desktop|<library or program>|<package>|required or
+#                 optional|<reason>|<desktops>". Then this desktop's file manager plug-in,
 #                 "plugin installed|missing <package> <file manager>", or
 #                 "plugin none - <desktop>" when the desktop has no file manager with one.
 #   --decline     remembers the answer Never (do not ask again): the applet's setting CommandEngineDesktopPrompt =
@@ -114,6 +120,8 @@ package_name_ok() { # <name>
 #             (debian, ubuntu, fedora); one also stands for the systems that name it in ID_LIKE
 #   reason    what the applet uses it for, shown to the user (may be left out)
 #   optional  true when the applet works without it (may be left out)
+#   desktops  a list: the desktops it is needed on, by their names in XDG_CURRENT_DESKTOP (GNOME, KDE,
+#             XFCE), in upper or lower case. Left out: every desktop
 # Prints a line for each good item (see --dependencies above). Returns 1, with the reasons on
 # standard error, when any item is not usable.
 declared_dependencies() { # <plister> <Info.plist>
@@ -194,6 +202,32 @@ declared_dependencies() { # <plister> <Info.plist>
         case "$optional" in
             true|1) need="optional" ;;
         esac
+        local desktops=""
+        local desktops_type="$("$tool" get type "$plist" "$item/desktops" 2>/dev/null)"
+        if [ -n "$desktops_type" ]; then
+            local desktop_count=0
+            if [ "$desktops_type" = "array" ]; then
+                desktop_count="$("$tool" get count "$plist" "$item/desktops" 2>/dev/null)"
+            fi
+            case "$desktop_count" in
+                ""|0|*[!0-9]*)
+                    problem="${problem:-has desktops that are not a list of names such as GNOME}"
+                    desktop_count=0
+                    ;;
+            esac
+            local desktop_index=0
+            while [ "$desktop_index" -lt "$desktop_count" ]; do
+                local desktop="$("$tool" get value "$plist" "$item/desktops/$desktop_index" 2>/dev/null)"
+                desktop_index=$((desktop_index + 1))
+                case "$desktop" in
+                    ""|*[!0-9A-Za-z._-]*)
+                        problem="${problem:-has a desktop that is not a name such as GNOME: $desktop}"
+                        continue
+                        ;;
+                esac
+                desktops="${desktops:+$desktops }$desktop"
+            done
+        fi
         # One line, with none of the separators or control characters
         local reason="$("$tool" get value "$plist" "$item/reason" 2>/dev/null | /usr/bin/tr '\n\t|' '   ' | /usr/bin/tr -d '\000-\037\177')"
         reason="${reason%"${reason##*[! ]}"}"
@@ -203,7 +237,7 @@ declared_dependencies() { # <plister> <Info.plist>
             result=1
             continue
         fi
-        printf '%s|%s|%s|%s|%s\n' "$kind" "$name" "$packages" "$need" "$reason"
+        printf '%s|%s|%s|%s|%s%s\n' "$kind" "$name" "$packages" "$need" "$reason" "${desktops:+|$desktops}"
     done
     return "$result"
 }
@@ -280,9 +314,33 @@ package_for_system() { # <packages>
     done
 }
 
-# Sets dependency_kind, _name, _packages, _need and _reason from a line of declared_dependencies
+# Sets dependency_kind, _name, _packages, _need, _reason and _desktops from a line of
+# declared_dependencies
 read_dependency() { # <line>
-    IFS='|' read -r dependency_kind dependency_name dependency_packages dependency_need dependency_reason <<< "$1"
+    IFS='|' read -r dependency_kind dependency_name dependency_packages dependency_need dependency_reason dependency_desktops <<< "$1"
+}
+
+# Whether the dependency read last (read_dependency) is for this desktop: 0 when it is, 1 when it is
+# for others, 2 when it is for some and this is no desktop session (over ssh, or as root with sudo).
+# XDG_CURRENT_DESKTOP can have more than one name: ubuntu:GNOME.
+dependency_applies() {
+    if [ -z "$dependency_desktops" ]; then
+        return 0
+    fi
+    if [ -z "$XDG_CURRENT_DESKTOP" ]; then
+        return 2
+    fi
+    local current="$(printf '%s' "$XDG_CURRENT_DESKTOP" | /usr/bin/tr 'a-z' 'A-Z')"
+    # Split by read, not by an unquoted expansion: a hand-edited install-info line must not glob
+    local wanted=()
+    read -r -a wanted <<< "$(printf '%s' "$dependency_desktops" | /usr/bin/tr 'a-z' 'A-Z')"
+    local desktop
+    for desktop in "${wanted[@]}"; do
+        case ":$current:" in
+            *":$desktop:"*) return 0 ;;
+        esac
+    done
+    return 1
 }
 
 # Whether the dependency read last (read_dependency) is on this machine
@@ -682,6 +740,15 @@ check() {
             printf '%s: found\n' "$label"
             continue
         fi
+        dependency_applies
+        local applies_status=$?
+        if [ "$applies_status" -eq 1 ]; then
+            printf '%s: not needed on this desktop, only on %s\n' "$label" "${dependency_desktops// /, }"
+            continue
+        elif [ "$applies_status" -eq 2 ]; then
+            printf '%s: not installed; only needed on %s, and this is no desktop session (no XDG_CURRENT_DESKTOP)\n' "$label" "${dependency_desktops// /, }"
+            continue
+        fi
         local state="MISSING"
         if [ "$dependency_need" = "optional" ]; then
             state="not installed"
@@ -820,6 +887,7 @@ install_packages() {
     local required=()
     local optional=()
     local shown=""
+    local undecided=0 # one for some desktops only, and no desktop session
     local need
     # The required ones first: a package that has both kinds is required
     for need in required optional; do
@@ -835,6 +903,16 @@ install_packages() {
             dependency_found "$cache"
             local found_status=$?
             if [ "$found_status" -eq 0 ]; then
+                continue
+            fi
+            dependency_applies
+            local applies_status=$?
+            if [ "$applies_status" -eq 1 ]; then
+                continue
+            elif [ "$applies_status" -eq 2 ]; then
+                printf 'Not offered, as this is no desktop session (no XDG_CURRENT_DESKTOP): the %s %s %s, only needed on %s\n' \
+                    "$need" "$dependency_kind" "$dependency_name" "${dependency_desktops// /, }"
+                undecided=1
                 continue
             fi
             local package="$(package_for_system "$dependency_packages")"
@@ -858,8 +936,8 @@ install_packages() {
     done
     local packages=("${required[@]}" "${optional[@]}")
     if [ ${#packages[@]} -eq 0 ]; then
-        if [ "$result" -eq 0 ]; then
-            printf 'Everything %s declares it needs is installed.\n' "$name"
+        if [ "$result" -eq 0 ] && [ "$undecided" -eq 0 ]; then
+            printf 'Everything %s declares it needs here is installed.\n' "$name"
         fi
         return "$result"
     fi
@@ -1007,6 +1085,7 @@ case "$mode" in
         ;;
     --plan)
         cache="$(library_cache)"
+        desktop_lines=""
         # The required ones first: install.sh takes a package that has both kinds as required
         for need in required optional; do
             for line in "${plan_lines[@]}"; do
@@ -1019,10 +1098,20 @@ case "$mode" in
                 if [ "$found_status" -eq 0 ]; then
                     continue
                 fi
+                dependency_applies
+                applies_status=$?
+                if [ "$applies_status" -eq 1 ]; then
+                    continue
+                fi
                 package="$(package_for_system "$dependency_packages")"
+                if [ "$applies_status" -eq 2 ]; then
+                    desktop_lines="${desktop_lines}desktop|$dependency_name|${package:--}|$dependency_need|$dependency_reason|$dependency_desktops"$'\n'
+                    continue
+                fi
                 printf 'dependency|%s|%s|%s|%s\n' "$dependency_name" "${package:--}" "$dependency_need" "$dependency_reason"
             done
         done
+        printf '%s' "$desktop_lines"
         file_manager_plugin > /dev/null
         plugin_status=$?
         case "$plugin_status" in

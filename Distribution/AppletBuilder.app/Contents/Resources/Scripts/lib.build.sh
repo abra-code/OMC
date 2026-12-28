@@ -786,7 +786,8 @@ $("$plister_tool" get value "$info_plist" "/CommandEngineLinuxRequires/$index" 2
 }
 
 # Puts a library into the Info.plist's CommandAppletLinuxDependencies (a list that is there), with the
-# packages known for it. An item the list has already gets only the packages of systems it has none for.
+# packages known for it. An item the list has already gets only the packages of systems it has none for;
+# when its author limited it to some desktops it stays so, and the log says it.
 add_linux_library() { # <Info.plist> <soname> <why>
     local info_plist="$1"
     local soname="$2"
@@ -819,6 +820,11 @@ add_linux_library() { # <Info.plist> <soname> <why>
             return 1
         fi
         ab_log "Linux: the applet needs $soname ($why); added to CommandAppletLinuxDependencies"
+    else
+        local desktops_type="$("$plister_tool" get type "$info_plist" "$list/$index/desktops" 2> /dev/null)"
+        if [ -n "$desktops_type" ]; then
+            ab_log "Linux: the applet needs $soname ($why), which CommandAppletLinuxDependencies limits to some desktops: on others it is not installed"
+        fi
     fi
     local entry
     for entry in $(linux_library_packages "$soname"); do
