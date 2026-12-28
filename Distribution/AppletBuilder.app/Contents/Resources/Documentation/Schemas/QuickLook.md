@@ -24,7 +24,8 @@ JSON schema and usage documentation for `QuickLook` (ActionUIQuickLook add-on).
 //  Linux, Windows - ActionUI's own elements, as there is no Quick Look: Image (pictures), VideoPlayer (sound and video),
 //                   WebView (HTML, PDF), RichText (Markdown, when the app has that add-on, else its text), Table (CSV and
 //                   TSV), TextEditor (other text). Any other file has its icon, name, kind and size, with a
-//                   button that opens it in its own app.
+//                   button that opens it in its own app, and on a Linux desktop with GNOME's previewer, Sushi, one that shows
+//                   it in Sushi's window.
 // Quick Look previews local files only, so there is no remote "url" property - just "filePath" / the value.
 //
 // Observable state (via getElementValue / setElementValue):
