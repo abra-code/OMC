@@ -25,7 +25,8 @@ JSON schema and usage documentation for `QuickLook` (ActionUIQuickLook add-on).
 //                   WebView (HTML, PDF), RichText (Markdown, when the app has that add-on, else its text), Table (CSV and
 //                   TSV), TextEditor (other text). Any other file has its icon, name, kind and size, with a
 //                   button that opens it in its own app, and on a Linux desktop with GNOME's previewer, Sushi, one that shows
-//                   it in Sushi's window.
+//                   it in Sushi's window. On Windows a type that File Explorer's preview pane shows has one that opens such a
+//                   preview in a window.
 // Quick Look previews local files only, so there is no remote "url" property - just "filePath" / the value.
 //
 // Observable state (via getElementValue / setElementValue):
