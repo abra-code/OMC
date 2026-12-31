@@ -21,6 +21,10 @@ struct OMCRunHooks
 	// Notes files the user chose in the open panel as recently used. May be NULL.
 	void (*noteRecentFiles)(void *inHookContext, CFArrayRef inFileURLs);
 
+	// The open panel that asked for the command's missing files was canceled (or a quit ended it), so
+	// the command does not run. Another dialog the command shows does not count. May be NULL.
+	void (*openPanelCanceled)(void *inHookContext);
+
 	// Called just before the command runs, only when everything else succeeded: returns an
 	// observer to add to the run (+1, the runner releases it), or NULL. May be NULL.
 	OMCObserverRef (*createObserver)(void *inHookContext);

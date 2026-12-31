@@ -432,7 +432,7 @@ StartRun(void *inContext)
 		return;
 	}
 
-	OMCRunHooks hooks;
+	OMCRunHooks hooks = {};
 	hooks.dispatchToKeyWindow = (run->windowUUID != nullptr) ? DispatchToNamedWindow : DispatchToKeyWindow;
 	hooks.noteRecentFiles = CountSkippedRecentFiles;
 	hooks.createObserver = CreateRunObserver;

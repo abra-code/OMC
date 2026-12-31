@@ -95,7 +95,7 @@ static OMCObserverRef CreateDelegateObserver(void *inHookContext)
 
 static OMCRunHooks MakeHooks(OMCExecutorHookContext *inHookContext)
 {
-    OMCRunHooks hooks;
+    OMCRunHooks hooks = {};
     hooks.dispatchToKeyWindow = DispatchToKeyWindow;
     hooks.noteRecentFiles = NoteRecentFiles;
     hooks.createObserver = CreateDelegateObserver;

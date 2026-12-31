@@ -43,6 +43,7 @@ struct MenuState
 {
 	CFObj<CFStringRef> commandFile;
 	OMCAppletMenuActions actions {};
+	CFObj<CFStringRef> newCommand; // the applet's own New (OMCCopyAppletNewCommand)
 	std::map<std::string, MenuCommand> items; // by the action id OMC gave the item
 	unsigned nextItemNumber {1};
 	bool hasOpenRecent {false};
@@ -386,6 +387,39 @@ IsReplaced(CFArrayRef inMainMenuElements, std::initializer_list<const char *> in
 		}
 	}
 	return false;
+}
+
+// The command of the first Button in the CommandGroup that replaces New (not one that replaces the
+// whole group or menu, whose first item may be another command), or NULL
+CFStringRef
+FindNewCommand(CFArrayRef inMainMenuElements)
+{
+	CFIndex count = (inMainMenuElements != nullptr) ? CFArrayGetCount(inMainMenuElements) : 0;
+	for(CFIndex i = 0; i < count; i++)
+	{
+		CFTypeRef item = CFArrayGetValueAtIndex(inMainMenuElements, i);
+		if((item == nullptr) || (CFGetTypeID(item) != CFDictionaryGetTypeID()))
+			continue;
+		CFDictionaryRef element = (CFDictionaryRef)item;
+		CFDictionaryRef properties = DictionaryValue(element, CFSTR("properties"));
+		if(!IsEqualString(StringValue(element, CFSTR("type")), "CommandGroup") ||
+			!IsEqualString(StringValue(properties, CFSTR("placement")), "replacing") ||
+			!IsEqualString(StringValue(properties, CFSTR("placementTarget")), "new"))
+			continue;
+		CFArrayRef children = ArrayValue(element, CFSTR("children"));
+		CFIndex childCount = (children != nullptr) ? CFArrayGetCount(children) : 0;
+		for(CFIndex j = 0; j < childCount; j++)
+		{
+			CFTypeRef child = CFArrayGetValueAtIndex(children, j);
+			if((child == nullptr) || (CFGetTypeID(child) != CFDictionaryGetTypeID()) ||
+				!IsEqualString(StringValue((CFDictionaryRef)child, CFSTR("type")), "Button"))
+				continue;
+			CFStringRef command = StringValue(DictionaryValue((CFDictionaryRef)child, CFSTR("properties")), CFSTR("actionID"));
+			if((command != nullptr) && (CFStringGetLength(command) > 0))
+				return command;
+		}
+	}
+	return nullptr;
 }
 
 #pragma mark - Open Recent
@@ -741,6 +775,14 @@ OMCCopyAppletMainMenuElements()
 	return (CFArrayRef)parsed.Detach();
 }
 
+CFStringRef
+OMCCopyAppletNewCommand()
+{
+	if((sMenu == nullptr) || (sMenu->newCommand == nullptr))
+		return nullptr;
+	return (CFStringRef)CFRetain(sMenu->newCommand);
+}
+
 bool
 OMCInstallAppletMenu(CFArrayRef inMainMenuElements, CFStringRef inCommandFile, const OMCAppletMenuActions &inActions)
 {
@@ -748,6 +790,7 @@ OMCInstallAppletMenu(CFArrayRef inMainMenuElements, CFStringRef inCommandFile, c
 		sMenu = new MenuState(); // never freed: its handlers live as long as the app
 	sMenu->commandFile.Adopt(inCommandFile, kCFObjRetain);
 	sMenu->actions = inActions;
+	sMenu->newCommand.Adopt(FindNewCommand(inMainMenuElements), kCFObjRetain);
 
 	CFObj<CFArrayRef> elements(CreateMenuElements(inMainMenuElements));
 	ACFJSONWriteStatus status = kACFJSONWriteOK;

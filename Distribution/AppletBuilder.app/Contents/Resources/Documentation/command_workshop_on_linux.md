@@ -190,6 +190,7 @@ MyApplet.app/
 - **Alerts** are libadwaita dialogs: Enter is the default button, Escape the cancel button.
 - **Open and save panels** are the desktop's file chooser. A save panel adds no extension to the name, and a choice of files and folders returns files only.
 - **Application events:** `app.will.launch`, `app.did.launch` and `app.will.terminate` arrive as on macOS; `app.did.activate` and `app.did.deactivate` do not.
+- **No window, no applet:** an applet quits when its last window closes and no command is running, because its menu is in its windows. When the main command asks for a file at launch and the user cancels, the applet quits too. If its `MainMenu.json` has its own New (a `CommandGroup` replacing `new`), the first command in that group runs instead (since 6.1.1), so an applet that makes documents opens an empty one. An integration test's launch does neither.
 - **One instance:** a second launch of an applet whose `CFBundleIdentifier` is a valid reverse-DNS name hands its files to the running one.
 
 ## Tools

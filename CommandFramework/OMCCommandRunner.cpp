@@ -311,6 +311,8 @@ OMCRunCommandFromFile(CFStringRef inCommandNameOrId, CFStringRef inCommandFile, 
 				}
 
 				error = (selectedFiles != nullptr) ? noErr : userCanceledErr;
+				if((selectedFiles == nullptr) && (inHooks != nullptr) && (inHooks->openPanelCanceled != nullptr))
+					inHooks->openPanelCanceled(inHooks->context);
 			}
 			else if(requiresNavDialog)
 			{ // we don't have files, we need the nav dialog but command description explicitly disallows it

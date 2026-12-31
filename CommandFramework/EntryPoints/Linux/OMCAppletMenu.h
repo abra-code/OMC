@@ -46,6 +46,10 @@ struct OMCAppletMenuActions
 // is not a JSON array (logged).
 CFArrayRef OMCCopyAppletMainMenuElements();
 
+// The command of the applet's own New (+1): the first Button of the MainMenu.json CommandGroup that
+// replaces New. NULL when the applet has none. After OMCInstallAppletMenu.
+CFStringRef OMCCopyAppletNewCommand();
+
 // Loads the applet's menu into ActionUI's primary menu: OMC's items and inMainMenuElements (may be
 // NULL), commands from inCommandFile (OMCRunCommandFromFile's name or path). Call once, when the
 // application starts. False when ActionUI refused the JSON (logged).

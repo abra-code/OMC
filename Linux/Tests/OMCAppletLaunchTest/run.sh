@@ -300,6 +300,83 @@ else
     check "CommandApplet.app is in the products folder" 0 "not found: $master (build-linux.sh makes it)"
 fi
 
+printf '== a launch whose open panel is canceled: New for an applet that has one, else it quits ==\n'
+# The main command needs a file here, so the launch asks for one. GTK's own chooser (no portals) is in
+# the applet's process, where cancel-panel.py presses its Cancel through the accessibility bus.
+panel_bundle="$work/PanelTest.app"
+/bin/cp -R "$bundle" "$panel_bundle"
+status=$?
+if [ "$status" -ne 0 ]; then
+    printf 'cannot copy %s to %s (cp status %s)\n' "$bundle" "$panel_bundle" "$status" >&2
+    exit 1
+fi
+/usr/bin/sed -i '0,/"act_always"/s//"act_file"/' "$panel_bundle/Contents/Resources/Command.json"
+status=$?
+if [ "$status" -ne 0 ]; then
+    printf 'cannot make the main command of %s need a file (sed status %s)\n' "$panel_bundle" "$status" >&2
+    exit 1
+fi
+panel_applet="$panel_bundle/Contents/Linux/LaunchTest"
+: > "$LAUNCHTEST_LOG"
+GDK_DEBUG=no-portals "$panel_applet" &
+pid=$!
+/usr/bin/python3 "$here/cancel-panel.py" "$pid"
+pressed=$?
+check "the launch shows an open panel, canceled" "$([ "$pressed" -eq 0 ] && echo 1 || echo 0)" "cancel-panel.py status: $pressed"
+wait_for_exit "$pid" 20
+lines="$(log_text)"
+case "$lines" in
+    "new did.launch will.terminate "|"did.launch new will.terminate ") new_ran=1 ;; # they run at the same time
+    *) new_ran=0 ;;
+esac
+check "the applet's New runs, once, and not the main command" "$new_ran" "$lines"
+check "and the applet quits once idle" "$([ "$result" = "0" ] && echo 1 || echo 0)" "exit: $result"
+# A quit ends the panel as a cancel does, and must not open anything
+: > "$LAUNCHTEST_LOG"
+GDK_DEBUG=no-portals "$panel_applet" &
+pid=$!
+/usr/bin/python3 "$here/cancel-panel.py" "$pid" --wait-only
+shown=$?
+kill -TERM "$pid"
+wait_for_exit "$pid" 10
+news="$(/usr/bin/grep -c -x 'new' "$LAUNCHTEST_LOG")"
+check "a quit while the panel waits does not run New" "$([ "$shown" -eq 0 ] && [ "$result" = "0" ] && [ "$news" = "0" ] && echo 1 || echo 0)" "panel status $shown, exit $result: $(log_text)"
+# Another dialog of the main command, canceled, is not a canceled open panel
+/bin/cp "$bundle/Contents/Resources/Command.json" "$panel_bundle/Contents/Resources/Command.json"
+status=$?
+if [ "$status" -eq 0 ]; then
+    /usr/bin/sed -i '0,/"act_always"/s//"act_always", "INPUT_DIALOG": { "INPUT_TYPE": "input_clear_text", "MESSAGE": "Name" }/' "$panel_bundle/Contents/Resources/Command.json"
+    status=$?
+fi
+if [ "$status" -ne 0 ]; then
+    printf 'cannot give the main command of %s an input dialog (status %s)\n' "$panel_bundle" "$status" >&2
+    exit 1
+fi
+: > "$LAUNCHTEST_LOG"
+"$panel_applet" &
+pid=$!
+/usr/bin/python3 "$here/cancel-panel.py" "$pid"
+pressed=$?
+wait_for_exit "$pid" 20
+lines="$(log_text)"
+check "a canceled input dialog of the main command does not run New" "$([ "$pressed" -eq 0 ] && [ "$result" = "0" ] && [ "$lines" = "did.launch will.terminate " ] && echo 1 || echo 0)" "cancel-panel.py status $pressed, exit $result: $lines"
+# With no New of its own
+/usr/bin/sed -i '0,/"act_always"/s//"act_file"/' "$panel_bundle/Contents/Resources/Command.json"
+status=$?
+if [ "$status" -ne 0 ]; then
+    printf 'cannot make the main command of %s need a file (sed status %s)\n' "$panel_bundle" "$status" >&2
+    exit 1
+fi
+/bin/rm -f "$panel_bundle/Contents/Resources/Base.lproj/MainMenu.json"
+: > "$LAUNCHTEST_LOG"
+GDK_DEBUG=no-portals "$panel_applet" &
+pid=$!
+/usr/bin/python3 "$here/cancel-panel.py" "$pid"
+pressed=$?
+wait_for_exit "$pid" 20
+lines="$(log_text)"
+check "an applet with no New of its own runs nothing and quits" "$([ "$pressed" -eq 0 ] && [ "$result" = "0" ] && [ "$lines" = "did.launch will.terminate " ] && echo 1 || echo 0)" "exit $result: $lines"
+
 printf '== SIGTERM quits as Quit does ==\n'
 : > "$LAUNCHTEST_LOG"
 export LAUNCHTEST_MAIN_SECONDS=30

@@ -1,0 +1,7 @@
+[
+  {
+    "type": "CommandGroup",
+    "properties": { "placement": "replacing", "placementTarget": "new" },
+    "children": [ { "type": "Button", "properties": { "title": "New", "actionID": "lt.new" } } ]
+  }
+]

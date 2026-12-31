@@ -12,7 +12,9 @@
 //    also finishes the launch (app.did.launch).
 //  - activate: the first one is the untitled launch (the main command, OMCApplet::OpenUntitled),
 //    then the launch has finished; a later one is a reopen (a second launch with no files): the
-//    main command again when the applet says so, else the app comes to the front.
+//    main command again when the applet says so, else the app comes to the front. When the open panel
+//    of the untitled launch is canceled, an applet with a New of its own opens that
+//    (OpenNewAfterCanceledPanel).
 //  - open (a file manager opening files over D-Bus): as the command line's files and URLs.
 //  - shutdown: app.will.terminate.
 //  The application is unique by the bundle's identifier: a second launch hands its files to the
@@ -35,6 +37,7 @@
 #include "ActionUIC.h"
 #include "OMCWindowHost.h"
 #include "Linux/OMCDesktopRegistration.h"
+#include "Linux/OMCModalLoop.h"
 #include "Linux/OMCRuntimeRecord.h"
 #include "Linux/OMCClipboardServer.h"
 #include "OMCLog.h"
@@ -57,6 +60,7 @@ struct AppletHost
 {
 	std::unique_ptr<OMCApplet>	applet;
 	bool						launchFinished {false};
+	bool						mainPanelCanceled {false};	// the last main command: its open panel for missing files was canceled
 	int							idleChecks {0};		// consecutive idle checks, see CheckIdle
 	guint						idleSource {0};
 };
@@ -65,11 +69,24 @@ AppletHost *sHost = nullptr;
 
 #pragma mark - OMCAppletActions
 
+void
+NoteOpenPanelCanceled(void *inHookContext)
+{
+	*static_cast<bool *>(inHookContext) = true;
+}
+
 OSStatus
 AppletRunMainCommand(void *inActionContext, CFTypeRef inContext)
 {
 	(void)inActionContext;
-	return OMCRunCommandFromFile(nullptr, CommandFile(), inContext, true /*nav dialog*/, false /*key window*/, nullptr, false, nullptr);
+	bool panelCanceled = false;
+	OMCRunHooks hooks = {};
+	hooks.openPanelCanceled = NoteOpenPanelCanceled;
+	hooks.context = &panelCanceled;
+	OSStatus err = OMCRunCommandFromFile(nullptr, CommandFile(), inContext, true /*nav dialog*/, false /*key window*/, nullptr, false, &hooks);
+	if(sHost != nullptr)
+		sHost->mainPanelCanceled = panelCanceled;
+	return err;
 }
 
 void
@@ -156,6 +173,26 @@ AppWindowCount(GApplication *inApp)
 	return (long)g_list_length(gtk_application_get_windows(GTK_APPLICATION(inApp)));
 }
 
+// The untitled launch's open panel was canceled. On macOS the applet goes on with no window, and New
+// is in the menu bar. Here the menu is in the windows, so with none there is no New, and the applet
+// quits (CheckIdle). An applet that makes documents (its MainMenu.json has a New of its own) opens a
+// new one instead; the others have nothing to show without a file, and quit.
+void
+OpenNewAfterCanceledPanel(GApplication *inApp)
+{
+	if(!sHost->mainPanelCanceled)
+		return;
+	// A quit ends the panel too, and a second launch may have opened a file while it waited. A test's
+	// launch stays with no window (CheckIdle), as on macOS
+	if(OMCHasQuitEndedModalLoops() || OMCTestHostIsActive() || (OMCOpenHostedWindowCount() > 0) || (AppWindowCount(inApp) > 0))
+		return;
+	CFObj<CFStringRef> newCommand(OMCCopyAppletNewCommand());
+	if(newCommand == nullptr)
+		return;
+	// Without an open panel: one was just canceled
+	(void)OMCRunCommandFromFile(newCommand, CommandFile(), nullptr, false /*nav dialog*/, false /*key window*/, nullptr, false, nullptr);
+}
+
 void
 OnStartup(GApplication *inApp, gpointer)
 {
@@ -196,6 +233,7 @@ OnActivate(GApplication *inApp, gpointer)
 	if(!sHost->launchFinished)
 	{
 		(void)sHost->applet->OpenUntitled();
+		OpenNewAfterCanceledPanel(inApp);
 		FinishLaunching();
 		return;
 	}

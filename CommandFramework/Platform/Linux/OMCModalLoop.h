@@ -20,6 +20,10 @@ void OMCRunModalLoop(GMainLoop *inLoop);
 // Quits every loop OMCRunModalLoop is running (each returns once control gets back to it)
 void OMCEndModalLoops();
 
+// Whether a quit has ended the loops: a panel or an alert that then returns canceled was not canceled
+// by the person
+bool OMCHasQuitEndedModalLoops();
+
 // The window an alert, a notice or a file panel shows over: the application's active window when
 // it is visible, else its first visible one (a window opened from a script is mapped but may not be active); nullptr
 // when there is none, and the dialog is then a window of its own. The engine's calls name no window.

@@ -15,6 +15,8 @@ namespace
 // The loops OMCRunModalLoop is running, innermost last
 std::vector<GMainLoop *> sRunningLoops;
 
+bool sEndedByQuit = false;
+
 } // namespace
 
 void
@@ -30,11 +32,18 @@ OMCRunModalLoop(GMainLoop *inLoop)
 void
 OMCEndModalLoops()
 {
+	sEndedByQuit = true;
 	for(GMainLoop *loop : sRunningLoops)
 	{
 		if(g_main_loop_is_running(loop))
 			g_main_loop_quit(loop);
 	}
+}
+
+bool
+OMCHasQuitEndedModalLoops()
+{
+	return sEndedByQuit;
 }
 
 GtkWindow *
