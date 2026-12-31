@@ -394,6 +394,66 @@ static CGFloat TitlebarHeight(NSWindow *window) {
     [[NSUserDefaults standardUserDefaults] removeObjectForKey:FrameDefaultsKey(@"OMC.WindowActivation")];
 }
 
+#pragma mark - Actions of content loaded from outside the applet
+
+static NSString * const kLoadedContentAutosaveName = @"OMC.WindowLoadedContent";
+static NSString * const kLoadedContentPath = @"/tmp/OMC_test_loaded_content.json";
+
+// The lines the fixture's action subcommands appended for the window
+- (NSArray<NSString *> *)loadedContentLinesForUUID:(NSString *)uuid {
+    NSString *path = [@"/tmp/OMC_test_loaded_content_" stringByAppendingString:uuid];
+    NSString *contents = [NSString stringWithContentsOfFile:path encoding:NSUTF8StringEncoding error:nil] ?: @"";
+    NSMutableArray<NSString *> *lines = [NSMutableArray array];
+    for (NSString *line in [contents componentsSeparatedByString:@"\n"]) {
+        if (line.length > 0)
+            [lines addObject:line];
+    }
+    return lines;
+}
+
+// Opens the fixture's window whose LoadableView shows a file outside the bundle, which ActionUI
+// classes as less trusted. Both the window's own Text and the loaded Text fire an action when they
+// appear: "own" is written by the window's, `actionID`'s word by the loaded one, if it runs.
+- (NSArray<NSString *> *)linesAfterOpeningCommand:(NSString *)command loadedActionID:(NSString *)actionID expecting:(NSUInteger)count {
+    NSString *loaded = [NSString stringWithFormat:
+        @"{\"type\":\"Text\",\"id\":50,\"properties\":{\"text\":\"Loaded from outside\",\"onAppearActionID\":\"%@\"}}", actionID];
+    XCTAssertTrue([loaded writeToFile:kLoadedContentPath atomically:YES encoding:NSUTF8StringEncoding error:nil]);
+    NSString *uuid = nil;
+    (void)[self openWindowWithCommand:command autosaveName:kLoadedContentAutosaveName uuid:&uuid];
+    [self spinUntil:^BOOL{ return [self loadedContentLinesForUUID:uuid].count >= count; } timeout:5.0];
+    // Time for a command that should not run to run after all
+    [self spinUntil:^BOOL{ return NO; } timeout:1.0];
+    NSArray<NSString *> *lines = [[self loadedContentLinesForUUID:uuid] sortedArrayUsingSelector:@selector(compare:)];
+    [self closeWindowWithUUID:uuid autosaveName:kLoadedContentAutosaveName];
+    [[NSFileManager defaultManager] removeItemAtPath:[@"/tmp/OMC_test_loaded_content_" stringByAppendingString:uuid] error:nil];
+    [[NSFileManager defaultManager] removeItemAtPath:kLoadedContentPath error:nil];
+    [[NSUserDefaults standardUserDefaults] removeObjectForKey:FrameDefaultsKey(kLoadedContentAutosaveName)];
+    return lines;
+}
+
+- (void)testLoadedOutsideContentRunsNoCommandByDefault {
+    NSArray<NSString *> *lines = [self linesAfterOpeningCommand:@"Window Loaded Content" loadedActionID:@"loaded.content.action" expecting:1];
+    XCTAssertEqualObjects(lines, (@[@"own"]), @"the window's own action runs, the loaded content's does not");
+
+    // CoreFoundation drops a leading byte order mark, so this id would run loaded.content.action
+    NSString *markedID = [NSString stringWithFormat:@"%Cloaded.content.action", (unichar)0xFEFF];
+    lines = [self linesAfterOpeningCommand:@"Window Loaded Content" loadedActionID:markedID expecting:1];
+    XCTAssertEqualObjects(lines, (@[@"own"]), @"a byte order mark before the id does not get it past the refusal");
+}
+
+- (void)testLoadedOutsideContentRunsTheCommandsTheWindowLists {
+    NSArray<NSString *> *lines = [self linesAfterOpeningCommand:@"Window Loaded Content Allowed" loadedActionID:@"loaded.content.action" expecting:2];
+    XCTAssertEqualObjects(lines, (@[@"loaded", @"own"]), @"a listed command runs");
+
+    lines = [self linesAfterOpeningCommand:@"Window Loaded Content Allowed" loadedActionID:@"loaded.content.other" expecting:1];
+    XCTAssertEqualObjects(lines, (@[@"own"]), @"a command that is not listed does not");
+}
+
+- (void)testLoadedOutsideContentRunsAnyCommandWhenTheWindowAllowsAll {
+    NSArray<NSString *> *lines = [self linesAfterOpeningCommand:@"Window Loaded Content All Allowed" loadedActionID:@"loaded.content.other" expecting:2];
+    XCTAssertEqualObjects(lines, (@[@"other", @"own"]), @"true allows every command");
+}
+
 #pragma mark - INVOKE on the application and the workspace
 
 - (void)testInvokeReachesTheApplicationAndTheWorkspace {

@@ -127,6 +127,26 @@ def _strip_trailing_commas(text: str) -> str:
     return "".join(out)
 
 
+def _collect_remote_loadable_views(root) -> list[str]:
+    """The web addresses that LoadableView elements of a UI document name in "url",
+    in document order, each once. Walks with a stack, as _collect_action_ids does, so
+    a deeply nested document cannot overflow the interpreter's stack."""
+    found: list[str] = []
+    stack = [root]
+    while stack:
+        node = stack.pop()
+        if isinstance(node, dict):
+            if node.get("type") == "LoadableView":
+                properties = node.get("properties")
+                address = properties.get("url") if isinstance(properties, dict) else None
+                if isinstance(address, str) and address.lower().startswith(("http://", "https://")) and address not in found:
+                    found.append(address)
+            stack.extend(node.values())
+        elif isinstance(node, list):
+            stack.extend(node)
+    return found
+
+
 def _collect_action_ids(root) -> dict[tuple[str, str], int]:
     """Map every (key, value) pair whose key name ends in 'ActionID' to its number
     of occurrences, walking the whole document.
@@ -241,6 +261,9 @@ class BundleResolver:
 
         # URL scheme against the commands a URL can reach - once per bundle
         issues += self._check_url_scheme(commands)
+
+        # LoadableViews on web addresses - document-driven, once per bundle
+        issues += self._check_remote_loadable_views()
 
         for i, cmd in enumerate(commands):
             if not isinstance(cmd, dict):
@@ -414,6 +437,53 @@ class BundleResolver:
                         "warning", rel,
                         f"{key} '{value}' does not resolve to any command or script "
                         f"in the bundle{times}"
+                    ))
+        return issues
+
+    def _check_remote_loadable_views(self) -> list[ValidationIssue]:
+        """Point out every LoadableView whose source is a web address.
+
+        What such a view shows is not the applet's own content: whoever serves the
+        address decides it, on every launch. The engine lets it run a command only
+        when the window says so (ALLOW_ACTIONS_FROM_LOADED_CONTENT in ACTIONUI_WINDOW),
+        so the author sees here both that the content is outside content and why its
+        buttons do nothing without that key. Plain http is a warning: anyone on the
+        network path can replace what is loaded. https is information only, so a
+        deliberate use does not become a standing warning.
+
+        Only a literal "url" in the document is seen. A source that a script sets at
+        run time (the LoadableView's value) is not, and neither is a file path: the
+        engine judges those when they load.
+        """
+        issues: list[ValidationIssue] = []
+        for doc in self._ui_documents():
+            try:
+                raw = doc.read_bytes()
+            except OSError:
+                continue
+            try:
+                data = json.loads(raw)
+            except Exception:
+                try:
+                    data = json.loads(_strip_trailing_commas(raw.decode("utf-8", "replace")))
+                except Exception:
+                    continue
+            rel = doc.relative_to(self.resources).as_posix()
+            for address in _collect_remote_loadable_views(data):
+                if address.lower().startswith("http://"):
+                    issues.append(ValidationIssue(
+                        "warning", rel,
+                        f"LoadableView loads '{address}' over plain http: anyone on the "
+                        f"network path can replace what it shows. Use https. Its actions "
+                        f"run commands only when the window's ACTIONUI_WINDOW sets "
+                        f"ALLOW_ACTIONS_FROM_LOADED_CONTENT"
+                    ))
+                else:
+                    issues.append(ValidationIssue(
+                        "info", rel,
+                        f"LoadableView loads '{address}': what it shows is decided by that "
+                        f"server, not by the applet. Its actions run commands only when the "
+                        f"window's ACTIONUI_WINDOW sets ALLOW_ACTIONS_FROM_LOADED_CONTENT"
                     ))
         return issues
 

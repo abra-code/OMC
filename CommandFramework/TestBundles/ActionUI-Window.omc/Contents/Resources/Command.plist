@@ -382,6 +382,123 @@ fi
 			<key>REQUIRED_OMC_VERSION</key>
 			<string>6.0</string>
 		</dict>
+		<dict>
+			<key>ACTIONUI_WINDOW</key>
+			<dict>
+				<key>IS_BLOCKING</key>
+				<false/>
+				<key>JSON_NAME</key>
+				<string>WindowLoadedContent</string>
+			</dict>
+			<key>ACTIVATION_MODE</key>
+			<string>act_always</string>
+			<key>COMMAND</key>
+			<array>
+				<string>echo "${OMC_ACTIONUI_WINDOW_UUID}"
+</string>
+			</array>
+			<key>EXECUTION_MODE</key>
+			<string>exe_shell_script</string>
+			<key>NAME</key>
+			<string>Window Loaded Content</string>
+			<key>REQUIRED_MAC_OS_MIN_VERSION</key>
+			<string>14.6</string>
+			<key>REQUIRED_OMC_VERSION</key>
+			<string>6.0</string>
+		</dict>
+		<dict>
+			<key>ACTIONUI_WINDOW</key>
+			<dict>
+				<key>IS_BLOCKING</key>
+				<false/>
+				<key>JSON_NAME</key>
+				<string>WindowLoadedContent</string>
+				<key>ALLOW_ACTIONS_FROM_LOADED_CONTENT</key>
+				<array>
+					<string>loaded.content.action</string>
+				</array>
+			</dict>
+			<key>ACTIVATION_MODE</key>
+			<string>act_always</string>
+			<key>COMMAND</key>
+			<array>
+				<string>echo "${OMC_ACTIONUI_WINDOW_UUID}"
+</string>
+			</array>
+			<key>EXECUTION_MODE</key>
+			<string>exe_shell_script</string>
+			<key>NAME</key>
+			<string>Window Loaded Content Allowed</string>
+			<key>REQUIRED_MAC_OS_MIN_VERSION</key>
+			<string>14.6</string>
+			<key>REQUIRED_OMC_VERSION</key>
+			<string>6.0</string>
+		</dict>
+		<dict>
+			<key>ACTIONUI_WINDOW</key>
+			<dict>
+				<key>IS_BLOCKING</key>
+				<false/>
+				<key>JSON_NAME</key>
+				<string>WindowLoadedContent</string>
+				<key>ALLOW_ACTIONS_FROM_LOADED_CONTENT</key>
+				<true/>
+			</dict>
+			<key>ACTIVATION_MODE</key>
+			<string>act_always</string>
+			<key>COMMAND</key>
+			<array>
+				<string>echo "${OMC_ACTIONUI_WINDOW_UUID}"
+</string>
+			</array>
+			<key>EXECUTION_MODE</key>
+			<string>exe_shell_script</string>
+			<key>NAME</key>
+			<string>Window Loaded Content All Allowed</string>
+			<key>REQUIRED_MAC_OS_MIN_VERSION</key>
+			<string>14.6</string>
+			<key>REQUIRED_OMC_VERSION</key>
+			<string>6.0</string>
+		</dict>
+		<dict>
+			<key>COMMAND</key>
+			<array>
+				<string>echo own &gt;&gt; "/tmp/OMC_test_loaded_content_${OMC_ACTIONUI_WINDOW_UUID}"
+</string>
+			</array>
+			<key>NAME</key>
+			<string>Window Tests</string>
+			<key>EXECUTION_MODE</key>
+			<string>exe_shell_script</string>
+			<key>COMMAND_ID</key>
+			<string>window.own.action</string>
+		</dict>
+		<dict>
+			<key>COMMAND</key>
+			<array>
+				<string>echo loaded &gt;&gt; "/tmp/OMC_test_loaded_content_${OMC_ACTIONUI_WINDOW_UUID}"
+</string>
+			</array>
+			<key>NAME</key>
+			<string>Window Tests</string>
+			<key>EXECUTION_MODE</key>
+			<string>exe_shell_script</string>
+			<key>COMMAND_ID</key>
+			<string>loaded.content.action</string>
+		</dict>
+		<dict>
+			<key>COMMAND</key>
+			<array>
+				<string>echo other &gt;&gt; "/tmp/OMC_test_loaded_content_${OMC_ACTIONUI_WINDOW_UUID}"
+</string>
+			</array>
+			<key>NAME</key>
+			<string>Window Tests</string>
+			<key>EXECUTION_MODE</key>
+			<string>exe_shell_script</string>
+			<key>COMMAND_ID</key>
+			<string>loaded.content.other</string>
+		</dict>
 	</array>
 	<key>VERSION</key>
 	<integer>2</integer>

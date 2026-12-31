@@ -25,6 +25,9 @@
 #include "ActionUIC.h"
 #include <algorithm>
 #include <cassert>
+#include <climits>
+#include <cstdlib>
+#include <cstring>
 #include <string>
 #include <vector>
 
@@ -108,17 +111,142 @@ CFStringRef CreateTriggerContext(const char *inContextJSON)
 	return ::CFStringCreateWithCString(kCFAllocatorDefault, text.c_str(), kCFStringEncodingUTF8);
 }
 
+#pragma mark - Trust policy
+
+// The engine's say in ActionUI's trust policy (actionUISetTrustPolicy), for every window:
+// - a window's root that the engine itself resolved from the command description is trusted: ActionUI
+//   alone trusts a root only inside the application's resource folder, so the engine's built-in
+//   windows, a window of an extern bundle and one named by an absolute JSON_NAME would be less trusted;
+// - an action fired by content that stays less trusted (what a LoadableView loads from a web address
+//   or from a file that is not the applet's) runs a command only when the window allows it
+//   (ALLOW_ACTIONS_FROM_LOADED_CONTENT): such content is not the applet's, and a command is.
+// Everything else keeps ActionUI's own decision.
+
+// The real paths of the documents the engine resolved for its windows
+std::vector<std::string> &
+TrustedRootPaths()
+{
+	static std::vector<std::string> sPaths;
+	return sPaths;
+}
+
+std::string
+RealPath(const std::string &inPath)
+{
+	char resolved[PATH_MAX];
+	if( ::realpath(inPath.c_str(), resolved) != nullptr )
+		return std::string(resolved);
+	return inPath;
+}
+
+// The string under inKey in the JSON object inJSON; empty when it is not there
+std::string
+CopyJSONObjectString(const char *inJSON, CFStringRef inKey)
+{
+	if(inJSON == nullptr)
+		return std::string();
+	CFObj<CFDataRef> data( ::CFDataCreate(kCFAllocatorDefault, (const UInt8 *)inJSON, (CFIndex)::strlen(inJSON)) );
+	CFObj<CFPropertyListRef> parsed( ACFJSONCreatePropertyList(data, kCFPropertyListImmutable, nullptr) );
+	if( (parsed == nullptr) || (::CFGetTypeID(parsed) != ::CFDictionaryGetTypeID()) )
+		return std::string();
+	CFTypeRef value = ::CFDictionaryGetValue((CFDictionaryRef)parsed.Get(), inKey);
+	if( (value == nullptr) || (::CFGetTypeID(value) != ::CFStringGetTypeID()) )
+		return std::string();
+	return ACFStringToUTF8((CFStringRef)value);
+}
+
+// ActionUI's question about the trust of loaded content. Only a window's root has no parent origin
+// (a LoadableView whose surroundings ActionUI cannot tell gets a less-trusted parent, never none), so
+// a file trusted here as a root is not trusted when outside content names it in a LoadableView.
+ActionUITrust
+TrustOfContent(const char *inSourceJSON, const char *inParentOriginJSON, ActionUITrust inByDefault)
+{
+	if( (inParentOriginJSON != nullptr) || (inByDefault == ActionUITrustTrusted) )
+		return inByDefault;
+	if( CopyJSONObjectString(inSourceJSON, CFSTR("source")) != "file" )
+		return inByDefault;
+	std::string path = CopyJSONObjectString(inSourceJSON, CFSTR("path"));
+	if( path.empty() )
+		return inByDefault;
+	path = RealPath(path);
+	const std::vector<std::string> &trustedPaths = TrustedRootPaths();
+	if( std::find(trustedPaths.begin(), trustedPaths.end(), path) != trustedPaths.end() )
+		return ActionUITrustTrusted;
+	return inByDefault;
+}
+
+// ActionUI asks about an action with the origin of the element that fires it, then calls the action's
+// handler at once, on the main thread. The handler is not given the origin, and the question is not
+// given the window, so the answer to the last question is kept here for the handler (HandleAction).
+std::string sAskedActionID;
+bool sAskedActionIsTrusted = false;
+
+bool
+AllowsCapability(const char *inCapabilityJSON, const char *inOriginJSON, bool inByDefault)
+{
+	// Asked often, as elements draw: only an action is looked at
+	if( (inCapabilityJSON == nullptr) || (::strstr(inCapabilityJSON, "action") == nullptr) )
+		return inByDefault;
+	if( CopyJSONObjectString(inCapabilityJSON, CFSTR("capability")) != "action" )
+		return inByDefault;
+	sAskedActionID = CopyJSONObjectString(inCapabilityJSON, CFSTR("actionID"));
+	// An origin that cannot be read counts as less trusted
+	sAskedActionIsTrusted = ( CopyJSONObjectString(inOriginJSON, CFSTR("trust")) == "trusted" );
+	return inByDefault;
+}
+
+// Whether the action the handler was called for comes from less-trusted content: anything but the
+// action ActionUI last asked about, with a trusted origin. An id that does not match counts as less
+// trusted, because outside content can write one that does not survive the conversions unchanged: CF
+// drops a byte order mark at the start of a string, so the mark and "my.command" is asked about, and
+// would run, as "my.command", but reaches the handler with the mark. The answer is used once.
+bool
+TakeLessTrustedAction(const char *inActionID)
+{
+	bool isTrusted = sAskedActionIsTrusted && (sAskedActionID == inActionID);
+	sAskedActionID.clear();
+	sAskedActionIsTrusted = false;
+	return !isTrusted;
+}
+
+// Before the first window loads: the policy, once, and each window's document as it is resolved
+void
+TrustWindowDocument(CFURLRef inDocumentURL)
+{
+	static bool sPolicySet = false;
+	if(!sPolicySet)
+	{
+		actionUISetTrustPolicy(TrustOfContent, AllowsCapability);
+		sPolicySet = true;
+	}
+	if(inDocumentURL == nullptr)
+		return;
+	CFObj<CFStringRef> path( ::CFURLCopyFileSystemPath(inDocumentURL, kCFURLPOSIXPathStyle) );
+	if(path == nullptr)
+		return;
+	std::string realPath = RealPath( ACFStringToUTF8(path) );
+	std::vector<std::string> &trustedPaths = TrustedRootPaths();
+	if( std::find(trustedPaths.begin(), trustedPaths.end(), realPath) == trustedPaths.end() )
+		trustedPaths.push_back(realPath);
+}
+
 // ActionUI's default action handler, for every action id no built-in window registered: finds the
 // window by its UUID and runs the action there, with the trigger variables set for its length
 void HandleAction(const char *inActionID, const char *inWindowUUID, int64_t inViewID, int64_t inViewPartID, const char *inContextJSON)
 {
 	if( (inActionID == nullptr) || (inWindowUUID == nullptr) )
 		return;
+	bool isFromLoadedContent = TakeLessTrustedAction(inActionID);
 	CFObj<CFStringRef> windowUUID( ::CFStringCreateWithCString(kCFAllocatorDefault, inWindowUUID, kCFStringEncodingUTF8) );
 	std::shared_ptr<OMCActionUIWindow> window = OMCActionUIWindow::Find(windowUUID);
 	if(window == nullptr)
 	{
 		OMCLogMessage("Window not found for provided UUID: %s when handling actionID: %s from viewID: %lld", inWindowUUID, inActionID, (long long)inViewID);
+		return;
+	}
+	if( isFromLoadedContent && !window->AllowsActionFromLoadedContent(inActionID) )
+	{
+		OMCLogMessage("OMC: action refused: \"%s\" was fired by content the window loaded from outside the applet (a LoadableView on a web address or on a file that is not the applet's), element %lld. A window lets such content run commands with ALLOW_ACTIONS_FROM_LOADED_CONTENT in its ACTIONUI_WINDOW settings.", inActionID, (long long)inViewID);
 		return;
 	}
 	CFObj<CFStringRef> context( CreateTriggerContext(inContextJSON) );
@@ -240,6 +368,27 @@ OMCActionUIWindow::Init()
 	params.GetValue( CFSTR("IS_BLOCKING"), isBlocking );
 	mIsModal = isBlocking;
 
+	// true, or a list of command ids; anything else allows nothing
+	CFTypeRef loadedContentActions = nullptr;
+	if( params.GetValue( CFSTR("ALLOW_ACTIONS_FROM_LOADED_CONTENT"), loadedContentActions ) && (loadedContentActions != nullptr) )
+	{
+		if( ::CFGetTypeID(loadedContentActions) == ::CFBooleanGetTypeID() )
+		{
+			mLoadedContentRunsAnyCommand = ::CFBooleanGetValue((CFBooleanRef)loadedContentActions);
+		}
+		else if( ::CFGetTypeID(loadedContentActions) == ::CFArrayGetTypeID() )
+		{
+			CFArrayRef commandIDs = (CFArrayRef)loadedContentActions;
+			CFIndex count = ::CFArrayGetCount(commandIDs);
+			for(CFIndex i = 0; i < count; i++)
+			{
+				CFTypeRef oneID = ::CFArrayGetValueAtIndex(commandIDs, i);
+				if( (oneID != nullptr) && (::CFGetTypeID(oneID) == ::CFStringGetTypeID()) )
+					mLoadedContentCommandIDs.push_back( ACFStringToUTF8((CFStringRef)oneID) );
+			}
+		}
+	}
+
 	CFObj<CFStringRef> windowTitle;
 	params.CopyValue( CFSTR("WINDOW_TITLE"), windowTitle );
 	CFStringRef windowType = nullptr;
@@ -252,6 +401,9 @@ OMCActionUIWindow::Init()
 		OMCLogMessage("Cannot find ActionUI JSON file: %s", name.c_str());
 		return;
 	}
+	// The engine resolved this document from the command description: ActionUI is to trust it as a
+	// window's root, wherever it is
+	TrustWindowDocument(documentURL);
 
 	// The window host makes the window: the content spans the titlebar (required for a SwiftUI
 	// NavigationSplitView root, see OMCWindowHost.mm), the size limits come from the document, a
@@ -390,6 +542,16 @@ OMCActionUIWindow::IsCanceled() const
 	if(mEndCancelSubcommandID != nullptr)
 		return IsEqual(mCurrentCommandID, mEndCancelSubcommandID);
 	return IsEqual(mCurrentCommandID, CFSTR("omc.dialog.cancel"));
+}
+
+bool
+OMCActionUIWindow::AllowsActionFromLoadedContent(const char *inCommandID) const
+{
+	if(mLoadedContentRunsAnyCommand)
+		return true;
+	if(inCommandID == nullptr)
+		return false;
+	return std::find(mLoadedContentCommandIDs.begin(), mLoadedContentCommandIDs.end(), std::string(inCommandID)) != mLoadedContentCommandIDs.end();
 }
 
 void

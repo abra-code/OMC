@@ -909,6 +909,54 @@ def test_shell_escaping() -> None:
         check("esc_for_applescript in exe_applescript -> no warning", flagged not in out, f"got {rc}: {out.strip()}")
 
 
+_REMOTE_VIEW_BUNDLE = """<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>COMMAND_LIST</key><array>
+    <dict>
+      <key>NAME</key><string>Remote</string>
+      <key>EXECUTION_MODE</key><string>exe_script_file</string>
+      <key>ACTIONUI_WINDOW</key><dict>
+        <key>JSON_NAME</key><string>Window</string>
+        <key>ALLOW_ACTIONS_FROM_LOADED_CONTENT</key>%s
+      </dict>
+    </dict>
+  </array>
+  <key>VERSION</key><integer>2</integer>
+</dict></plist>
+"""
+
+
+def _remote_view_window(*addresses: str) -> str:
+    views = ",".join('{"type": "LoadableView", "id": %d, "properties": {"url": "%s"}}' % (10 + i, a)
+                     for i, a in enumerate(addresses))
+    return '{"type": "VStack", "children": [%s, {"type": "LoadableView", "id": 5, "properties": {"name": "Part.json"}}]}' % views
+
+
+def test_remote_loadable_views() -> None:
+    print("LoadableView on a web address, and ALLOW_ACTIONS_FROM_LOADED_CONTENT:")
+    with tempfile.TemporaryDirectory() as d:
+        def verify(name: str, key_value: str, *addresses: str) -> tuple[int, str]:
+            app = _make_bundle(Path(d) / (name + ".app"), _REMOTE_VIEW_BUNDLE % key_value, ["Remote.main.sh"],
+                               {"Base.lproj/Window.json": _remote_view_window(*addresses)})
+            return run(str(app))
+
+        rc, out = verify("https", "<true/>", "https://example.com/view.json")
+        check("https address is information, not a warning", rc == 0 and "[INFO] Base.lproj/Window.json: LoadableView loads 'https://example.com/view.json'" in out, f"got {rc}: {out.strip()}")
+        check("the key is named", "ALLOW_ACTIONS_FROM_LOADED_CONTENT" in out, out.strip())
+        check("a bundle resource is not reported", "Part.json" not in out, out.strip())
+
+        rc, out = verify("http", "<array><string>remote.refresh</string></array>", "http://example.com/view.json")
+        check("plain http address is a warning", rc == 2 and "[WARNING] Base.lproj/Window.json: LoadableView loads 'http://example.com/view.json' over plain http" in out, f"got {rc}: {out.strip()}")
+        check("true or a list of ids are both accepted for the key", "[ERROR]" not in out, out.strip())
+
+        rc, out = verify("none", "<false/>")
+        check("no web address, nothing reported", rc == 0 and "LoadableView" not in out, f"got {rc}: {out.strip()}")
+
+        rc, out = verify("wrongtype", "<string>yes</string>")
+        check("a string for the key is an error", rc == 1 and "ALLOW_ACTIONS_FROM_LOADED_CONTENT" in out, f"got {rc}: {out.strip()}")
+
+
 def main() -> int:
     if not VERIFIER.exists():
         print(f"verifier not found: {VERIFIER}", file=sys.stderr)
@@ -920,6 +968,7 @@ def main() -> int:
     test_input_menu()
     test_output_window_custom_type()
     test_shell_escaping()
+    test_remote_loadable_views()
     print(f"\n{_passed} passed, {_failed} failed.")
     return 1 if _failed else 0
 

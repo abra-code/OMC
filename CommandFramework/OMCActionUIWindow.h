@@ -64,6 +64,11 @@ public:
 	// the window, any other runs the subcommand with that id
 	void					DispatchCommand(CFStringRef inCommandID, CFTypeRef inContext);
 
+	// Whether content the window loaded from outside the applet (what ActionUI calls less trusted: a
+	// LoadableView on a web address, or on a file that is not the applet's) may run this command:
+	// only when the window's ALLOW_ACTIONS_FROM_LOADED_CONTENT says so
+	bool					AllowsActionFromLoadedContent(const char *inCommandID) const;
+
 	// The platform's window, for what has no portable form (macOS: the NSWindow); nullptr without one
 	void *					GetNativeWindow() const;
 
@@ -143,6 +148,10 @@ private:
 	CFObj<CFStringRef>					mEndCancelSubcommandID;
 	CFObj<CFStringRef>					mDidActivateSubcommandID;
 	CFObj<CFStringRef>					mDidDeactivateSubcommandID;
+	// ALLOW_ACTIONS_FROM_LOADED_CONTENT: true for every command, or the ids of the commands that content
+	// the window loaded from outside the applet may run; neither when not given
+	bool								mLoadedContentRunsAnyCommand { false };
+	std::vector<std::string>			mLoadedContentCommandIDs;
 	CFObj<CFStringRef>					mCurrentCommandID;	// the action or subcommand being handled
 	bool								mIsModal { true };	// IS_BLOCKING, true when not given
 	bool								mClosed { false };

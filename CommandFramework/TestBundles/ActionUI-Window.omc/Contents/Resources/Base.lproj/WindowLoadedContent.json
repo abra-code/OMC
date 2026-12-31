@@ -1,0 +1,26 @@
+{
+  "type": "VStack",
+  "properties": {
+    "frame": {
+      "minWidth": 260,
+      "minHeight": 120
+    }
+  },
+  "children": [
+    {
+      "type": "Text",
+      "id": 2,
+      "properties": {
+        "text": "The window's own content",
+        "onAppearActionID": "window.own.action"
+      }
+    },
+    {
+      "type": "LoadableView",
+      "id": 3,
+      "properties": {
+        "filePath": "/tmp/OMC_test_loaded_content.json"
+      }
+    }
+  ]
+}
