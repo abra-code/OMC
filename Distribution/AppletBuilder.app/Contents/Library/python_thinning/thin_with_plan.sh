@@ -16,7 +16,9 @@
 # SAFETY MODEL (same as thin_with_closure.sh)
 #   - Back up the whole Python dir before touching it.
 #   - Delete exactly what the plan names (modules resolved to paths + orphaned dylibs),
-#     plus include/ and bytecode and an optional arch slice per the plan's options.
+#     plus include/ and bytecode and an optional arch slice per the plan's options, and the
+#     scripts in bin/ that no longer have what they import (pip3, idle3 and others; set
+#     remove.bin_scripts to false in the plan to keep them).
 #   - Re-run every trace command recorded in the plan; if any raises
 #     ImportError/Traceback, RESTORE the backup and exit non-zero. (Skip with --skip-verify
 #     when the workload can't run here, e.g. a committed plan on a different machine.)
@@ -223,6 +225,19 @@ if [ "$ANALYZER_RC" -ne 0 ]; then
 fi
 REMOVE_COUNT=$(printf '%s\n' "$REMOVABLE_PATHS" | grep -c .)
 
+# The scripts in bin/ that are of no use without those modules.
+BIN_ARGS=(--python "$PYDIR" --plan "$PLAN")
+if [ -n "$PACKAGES_ARG" ]; then
+    BIN_ARGS+=(--packages "$PACKAGES_ARG")
+fi
+BIN_PATHS="$("$PYBIN" "$ANALYZER" "${BIN_ARGS[@]}" --print removable-bin-scripts)"
+ANALYZER_RC=$?
+if [ "$ANALYZER_RC" -ne 0 ]; then
+    echo "Error: the analyzer could not list the scripts in bin/ to remove (exit $ANALYZER_RC): $PLAN"
+    exit 1
+fi
+BIN_COUNT=$(printf '%s\n' "$BIN_PATHS" | /usr/bin/grep -c .)
+
 # Packages removals come ONLY from packages.remove, which the audit leaves empty. So
 # this is normally nothing at all, and is non-empty only because a human reviewed an
 # orphan candidate and moved it in. An empty answer here is the normal case and exits
@@ -330,6 +345,7 @@ PKG_ALL_COUNT=$(( PKG_COUNT + SUP_COUNT ))
 echo "Plan   : $PLAN"
 echo "Python : $("$PYBIN" --version 2>&1)  ($PYDIR)"
 echo "Remove : $REMOVE_COUNT modules"
+[ "$BIN_COUNT" -gt 0 ] && echo "         + $BIN_COUNT script(s) in bin/ that need them, or that only a developer uses"
 [ "$PKG_COUNT" -gt 0 ] && echo "         + $PKG_COUNT entry/entries from Packages (explicitly listed in packages.remove)"
 [ "$SUP_COUNT" -gt 0 ] && echo "         + $SUP_COUNT superseded dist-info folder(s) from Packages (older versions no longer installed)"
 [ ${#DYLIBS[@]} -gt 0 ] && echo "         + ${#DYLIBS[@]} orphaned dylib(s): ${DYLIBS[*]}"
@@ -342,6 +358,12 @@ if $DRYRUN; then
     echo "=== DRY RUN - module paths that would be removed (top 40) ==="
     printf '%s\n' "$REMOVABLE_PATHS" | sed "s#^$PYDIR/##" | sort | head -40
     [ "$REMOVE_COUNT" -gt 40 ] && echo "  ... ($((REMOVE_COUNT - 40)) more)"
+
+    if [ "$BIN_COUNT" -gt 0 ]; then
+        echo
+        echo "=== DRY RUN - scripts in bin/ that would be removed ==="
+        printf '%s\n' "$BIN_PATHS" | /usr/bin/sed 's#^.*/#bin/#'
+    fi
 
     # Every number below is measured now, on the untouched distribution: one size
     # line on its own said neither which tree it described nor whether thinning had
@@ -365,7 +387,9 @@ if $DRYRUN; then
     done
     DYLIB_KB="$(paths_kb "$DYLIB_PATHS")"
 
-    LEFT_KB=$(( CUR_KB - REMOVE_KB - DYLIB_KB ))
+    BIN_KB="$(paths_kb "$BIN_PATHS")"
+
+    LEFT_KB=$(( CUR_KB - REMOVE_KB - DYLIB_KB - BIN_KB ))
     [ "$LEFT_KB" -lt 0 ] && LEFT_KB=0
 
     echo
@@ -383,6 +407,9 @@ if $DRYRUN; then
         else
             echo "  Orphaned dylibs     : $DYLIB_PRESENT of ${#DYLIBS[@]} still present, occupying $(fmt_mb "$DYLIB_KB")"
         fi
+    fi
+    if [ "$BIN_COUNT" -gt 0 ]; then
+        echo "  Scripts in bin/     : $BIN_COUNT, occupying $(fmt_mb "$BIN_KB")"
     fi
     if [ "$PKG_COUNT" -gt 0 ]; then
         # A separate tree from the interpreter, so its size is reported separately
@@ -597,6 +624,12 @@ echo "Deleting $REMOVE_COUNT out-of-closure modules..."
 printf '%s\n' "$REMOVABLE_PATHS" | while IFS= read -r pth; do
     [ -n "$pth" ] && /bin/rm -rf "$pth"
 done
+if [ "$BIN_COUNT" -gt 0 ]; then
+    echo "Deleting $BIN_COUNT script(s) from bin/..."
+    printf '%s\n' "$BIN_PATHS" | while IFS= read -r pth; do
+        [ -n "$pth" ] && { echo "  removing $(/usr/bin/basename "$pth")"; /bin/rm -f "$pth"; }
+    done
+fi
 for d in ${DYLIBS[@]+"${DYLIBS[@]}"}; do
     if [ -e "$PYDIR/$d" ]; then echo "  removing orphaned $d"; /bin/rm -f "$PYDIR/$d"; fi
 done

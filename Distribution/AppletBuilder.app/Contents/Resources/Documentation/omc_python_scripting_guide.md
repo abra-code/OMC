@@ -434,6 +434,7 @@ The wrapper knows the Command Workshop layout, so it automatically thins `Conten
 Key points:
 
 - **Commit the plan.** `MyApp.thinning-plan.json` records module *names* plus options (arch, `include/`, bytecode). Review or hand-tweak `remove.modules`, commit it next to the app, and re-run `apply` any time - for example after AppletBuilder reinstalls a fresh, full Python (which wipes the previous thinning). `apply` resolves names against the *current* interpreter, so it re-thins correctly.
+- **Scripts in the interpreter's `bin/` go too** (since 6.1.1): those of the removed packages, such as `pip3` and `uPip`, and `idle3`, `pydoc3` and `python3-config`. A script that a `--trace` runs stays. `"bin_scripts": false` in the plan's `remove` keeps them all.
 - **Coverage is the rule.** Pass one `--trace` per distinct Python entry point your applet runs (each handler/command, not just the main one). The `--static` cross-check (automatic on the Scripts directory) warns when a handler imports something no trace exercised - heed it, or that module gets removed.
 - **`--trace` is the command after `python3 -X importtime`** - pass the script/module + args, with no leading `python3`. For a module entry point use `--trace "-m package.module ..."`.
 

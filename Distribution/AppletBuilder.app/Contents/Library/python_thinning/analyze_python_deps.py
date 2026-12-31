@@ -133,6 +133,10 @@ APPLY MODE
                        thin_with_plan.sh turns a committed plan into deletions,
                        resolved against the CURRENT distribution (so it survives a
                        Python reinstall).
+                       With --print removable-bin-scripts it lists the scripts in the
+                       distribution's bin/ that the removal leaves without a module they
+                       need, and pydoc3 and python3-config. "bin_scripts": false in the
+                       plan's "remove" keeps them all.
 
 EXAMPLES
   This tool knows nothing about how your app is laid out. Point it at the embedded
@@ -1288,6 +1292,105 @@ def top_level_items(container, is_pkg_root=True):
     return items
 
 
+# --------------------------------------------------------------------------- bin scripts
+def _start_imports(source):
+    """Top-level modules a script cannot start without: those its unindented import
+    statements name. One inside an `if` or a `try` may be optional and is left out."""
+    names = set()
+    for node in ast.parse(source).body:
+        if isinstance(node, ast.Import):
+            names |= {a.name.split(".")[0] for a in node.names}
+        elif isinstance(node, ast.ImportFrom) and not node.level and node.module:
+            names.add(node.module.split(".")[0])
+    return names
+
+
+def _commands_named(trace):
+    """File names of the commands and entry points a plan's workload runs."""
+    names = {os.path.basename(e) for e in trace.get("entry_points") or []}
+    for command in trace.get("commands") or []:
+        try:
+            words = shlex.split(command)
+        except ValueError:
+            words = command.split()
+        names |= {os.path.basename(w) for w in words}
+    return names
+
+
+def removable_bin_scripts(python_dir, plan, packages=None):
+    """Scripts in the distribution's bin/ that are of no use once the plan is applied.
+
+    pip, delocate and the others install a small script per command, and removing the
+    package left those behind: each one then stops with ModuleNotFoundError. A script goes
+    when a module it imports at its start is one the plan removes, or a standard library
+    module this distribution does not have (idle3: the build removes idlelib). An import of
+    any other name that cannot be found keeps the script, because the app may provide it.
+
+    Two of Python's own go although they still start: pydoc3, which shows documentation in
+    a terminal, and python3-config, which prints the options for compiling against the
+    headers, when the plan removes the headers.
+
+    A script the plan's workload runs is always kept. So is everything when the plan says
+    "bin_scripts": false. The plan's names decide, not what is on disk, so that a
+    distribution thinned before this existed is cleaned when the plan is applied again."""
+    remove = plan.get("remove") or {}
+    bin_dir = os.path.join(python_dir, "bin")
+    if remove.get("bin_scripts", True) is False or not os.path.isdir(bin_dir):
+        return []
+    stdlib = find_stdlib(python_dir)
+    std = set(sys.builtin_module_names)
+    for folder in (stdlib, os.path.join(stdlib, "lib-dynload")):
+        if os.path.isdir(folder):
+            std |= {e.split(".")[0] for e in os.listdir(folder)}
+    site = os.path.join(stdlib, "site-packages")
+    site = {e.split(".")[0] for e in os.listdir(site)} if os.path.isdir(site) else set()
+    removed = set(remove.get("modules") or [])
+    # A name in both resolves to its site-packages copy (main: all_items), so the plan
+    # deletes only that one and the standard library one stays.
+    here = (std - (removed - site)) | (site - removed)
+    if packages and os.path.isdir(packages):
+        here |= {e.split(".")[0] for e in os.listdir(packages)}
+    absent = (removed | set(getattr(sys, "stdlib_module_names", ()))) - here
+
+    used = _commands_named(plan.get("trace") or {})
+    used |= {os.path.basename(os.path.realpath(os.path.join(bin_dir, n))) for n in used}
+
+    entries = sorted(os.listdir(bin_dir))
+    gone = set()
+    for name in entries:
+        path = os.path.join(bin_dir, name)
+        if name in used or os.path.islink(path) or not os.path.isfile(path):
+            continue
+        with open(path, "rb") as f:
+            if f.read(2) != b"#!":
+                continue          # the interpreter itself, or another program
+            source = f.read()
+        if re.match(r"pydoc[\d.]*$", name):
+            gone.add(name)
+        elif re.match(r"python[\d.]*-config$", name):
+            if remove.get("include_headers"):
+                gone.add(name)
+        else:
+            try:
+                # The shebang is a comment to Python; its two characters were read above.
+                needs = _start_imports(b"#!" + source)
+            except (SyntaxError, ValueError):
+                continue          # not Python: nothing here can tell what it needs
+            if needs & absent:
+                gone.add(name)
+    # A link goes with the script it leads to (pip3 -> pip3.15). One that leads nowhere
+    # goes too: Gatekeeper rejects an app that has one.
+    bin_real = os.path.realpath(bin_dir)
+    for name in entries:
+        path = os.path.join(bin_dir, name)
+        if os.path.islink(path):
+            target = os.path.realpath(path)
+            if not os.path.exists(target) or (os.path.dirname(target) == bin_real
+                                              and os.path.basename(target) in gone):
+                gone.add(name)
+    return [os.path.join(bin_dir, name) for name in sorted(gone)]
+
+
 # --------------------------------------------------------------------------- plan
 def target_python_version(python_bin):
     """The major.minor.patch of the distribution being analyzed (not necessarily the
@@ -2046,6 +2149,7 @@ def build_plan(python_dir, python_bin, keep, removable_names, args, packages=Non
             "dylibs": orphaned_dylibs(python_dir, keep),
             "include_headers": (not args.no_extras),
             "bytecode": (not args.no_extras),
+            "bin_scripts": True,
         },
         "arch": (args.arch or None),
         "keep": sorted(n for n in keep if n not in builtins),
@@ -2118,7 +2222,8 @@ def main(argv):
                    help="with --plan: re-run the plan's traces under --python; exit non-zero on failure")
     p.add_argument("--print", dest="emit",
                    choices=["report", "removable-names", "removable-paths", "keep-names", "plan",
-                            "packages-remove-paths", "packages-superseded-paths"],
+                            "packages-remove-paths", "packages-superseded-paths",
+                            "removable-bin-scripts"],
                    default="report")
     args = p.parse_args(argv)
 
@@ -2220,12 +2325,18 @@ def main(argv):
             root = os.path.abspath(args.packages)
             print("\n".join(os.path.join(root, e) for e in superseded))
             return 0
+        if args.emit == "removable-bin-scripts":
+            print("\n".join(removable_bin_scripts(python_dir, plan, args.packages)))
+            return 0
         remove_set = set(plan.get("remove", {}).get("modules", []))
         if args.emit == "removable-paths":
             print("\n".join(sorted(all_items[n] for n in remove_set if n in all_items)))
         else:  # removable-names / keep-names / report -> the names that exist here
             print("\n".join(sorted(n for n in remove_set if n in all_items)))
         return 0
+
+    if args.emit in ("packages-remove-paths", "packages-superseded-paths", "removable-bin-scripts"):
+        raise SystemExit("--print %s needs --plan" % args.emit)
 
     # ----- PLAN: compute the closure from traces / logs -----
     scripts_dir = args.auto_trace_scripts[0] if args.auto_trace_scripts else None
