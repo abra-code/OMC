@@ -121,8 +121,8 @@ _NIB_BUNDLE = """<?xml version="1.0" encoding="UTF-8"?>
 </dict></plist>
 """
 
-# A command with no executable body and no dialog/chain — a no-op. Should be reported
-# at info level only (never error/warning), so the bundle still exits 0.
+# A script-file command with no script and no dialog/chain: a click on it does nothing.
+# Reported as a warning, so the build goes on and the author is told.
 _NOOP_BUNDLE = """<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
@@ -421,13 +421,14 @@ def test_layer2() -> None:
               "'NIB_DIALOG' is no longer supported; use 'ACTIONUI_WINDOW'" in out, out.strip())
         check("NIB_DIALOG: its missing nib is not looked for", "NIB_NAME" not in out, out.strip())
 
-        # No body, no dialog/chain → info only, still exit 0.
+        # No script, no dialog/chain: a warning, so exit 2 and no error.
         noop = _make_bundle(Path(d) / "Noop.app", _NOOP_BUNDLE, [])
         rc, out = run(str(noop))
-        check("no-op command → exit 0 (info only)", rc == 0, f"got {rc}: {out.strip()}")
-        check("no-op command: info note, not error/warning",
-              "[INFO]" in out and "[ERROR]" not in out and "[WARNING]" not in out, out.strip())
-        check("no-op command: names missing script", "no script named 'myapp.missing.*'" in out)
+        check("command without a script -> exit 2 (warning)", rc == 2, f"got {rc}: {out.strip()}")
+        check("command without a script: warning, not error",
+              "[WARNING]" in out and "[ERROR]" not in out, out.strip())
+        check("command without a script: names it", "no script named 'myapp.missing.*'" in out)
+        check("command without a script: no name to suggest", "There is a script named" not in out, out.strip())
 
         # NEXT_COMMAND_ID referencing the main command by its implicit "<NAME>.main"
         # id must resolve (regression: previously flagged as unresolved).
@@ -456,6 +457,69 @@ def test_layer2() -> None:
         check("broken bundle → exit 1", rc == 1, f"got {rc}")
         check("missing JSON detected", "no JSON resource named 'NoSuchWindow.json'" in out)
         check("dangling subcommand detected", "does not resolve to any command" in out)
+
+
+def _missing_script_plist(name: str, command_id: str, extra: str = "", more: str = "") -> str:
+    return f"""<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict>
+  <key>COMMAND_LIST</key><array>
+    <dict>
+      <key>NAME</key><string>{name}</string>
+      <key>COMMAND_ID</key><string>{command_id}</string>
+      <key>EXECUTION_MODE</key><string>exe_script_file</string>
+      {extra}
+    </dict>
+    {more}
+  </array>
+  <key>VERSION</key><integer>2</integer>
+</dict></plist>
+"""
+
+
+def test_missing_scripts() -> None:
+    print("Commands whose script is missing:")
+    hint = "There is a script named 'Resizer.resize'"
+    chooser = "<key>CHOOSE_FILE_DIALOG</key><dict><key>MESSAGE</key><string>Pick</string></dict>"
+    longer_declared = ("<dict><key>NAME</key><string>Resizer</string><key>COMMAND_ID</key>"
+                       "<string>Resizer.resize</string><key>EXECUTION_MODE</key><string>exe_script_file</string></dict>")
+    with tempfile.TemporaryDirectory() as d:
+        def verify(bundle: str, plist: str, *scripts: str) -> tuple[int, str]:
+            return run(str(_make_bundle(Path(d) / f"{bundle}.app", plist, list(scripts))))
+
+        rc, out = verify("Short", _missing_script_plist("Resizer", "resize"), "Resizer.resize.sh")
+        check("a shortened COMMAND_ID is a warning", rc == 2 and "[WARNING]" in out, f"got {rc}: {out.strip()}")
+        check("the full name is suggested", hint in out, out.strip())
+
+        rc, out = verify("Full", _missing_script_plist("Resizer", "Resizer.resize"), "Resizer.resize.sh")
+        check("the full COMMAND_ID is clean", rc == 0 and "no script named" not in out, f"got {rc}: {out.strip()}")
+
+        rc, out = verify("ShortChooser", _missing_script_plist("Resizer", "resize", chooser), "Resizer.resize.sh")
+        check("a shortened COMMAND_ID with a file chooser is a warning too", rc == 2 and hint in out, f"got {rc}: {out.strip()}")
+
+        rc, out = verify("Chooser", _missing_script_plist("Resizer", "pick", chooser), "Resizer.resize.sh")
+        check("a file chooser with no such script is not reported", rc == 0 and "no script named" not in out, f"got {rc}: {out.strip()}")
+
+        rc, out = verify("Partial", _missing_script_plist("Resizer", "size"), "Resizer.resize.sh")
+        check("only whole name parts are suggested", rc == 2 and "There is a script" not in out, f"got {rc}: {out.strip()}")
+
+        rc, out = verify("Declared", _missing_script_plist("Resizer", "resize", "", longer_declared), "Resizer.resize.sh")
+        check("a script that another command has is not suggested", rc == 2 and "There is a script" not in out, f"got {rc}: {out.strip()}")
+
+        rc, out = verify("Disabled", _missing_script_plist("Resizer", "resize", "<key>DISABLED</key><true/>"), "Resizer.resize.sh")
+        check("a disabled command is info only", rc == 0 and "[INFO]" in out and hint in out, f"got {rc}: {out.strip()}")
+
+        rc, out = verify("Main", _missing_script_plist("Resizer", "Resizer.main"), "Resizer.resize.sh")
+        check("a main command without a script is info only", rc == 0 and "no script named 'Resizer.main.*'" in out, f"got {rc}: {out.strip()}")
+
+        rc, out = verify("BareMain", _missing_script_plist("Resizer", "main"), "Resizer.main.sh")
+        check("COMMAND_ID main finds <NAME>.main", rc == 0 and "no script named" not in out, f"got {rc}: {out.strip()}")
+
+        rc, out = verify("LibTail", _missing_script_plist("Resizer", "util", chooser), "lib.util.sh", "lib_x.util.sh")
+        check("a library script is not suggested", rc == 0 and "no script named" not in out, f"got {rc}: {out.strip()}")
+
+        external = "<key>EXTERNAL_BUNDLE_PATH</key><string>~/Library/Other.omc</string>"
+        rc, out = verify("External", _missing_script_plist("Resizer", "resize", external), "Resizer.resize.sh")
+        check("a command with an external bundle is not reported", rc == 0 and "no script named" not in out, f"got {rc}: {out.strip()}")
 
 
 def test_action_ids() -> None:
@@ -963,6 +1027,7 @@ def main() -> int:
         return 1
     test_flat_fixtures()
     test_layer2()
+    test_missing_scripts()
     test_action_ids()
     test_url_invocable()
     test_input_menu()

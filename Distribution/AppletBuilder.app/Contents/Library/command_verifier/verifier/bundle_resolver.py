@@ -269,44 +269,78 @@ class BundleResolver:
             if not isinstance(cmd, dict):
                 continue
             path = self._cmd_path(cmd, i)
-            issues += self._check_executable(cmd, path)
+            issues += self._check_executable(cmd, path, declared_lc)
             issues += self._check_dialog_resources(cmd, path)
             issues += self._check_subcommand_refs(cmd, path, resolvable)
         return issues
 
     # ── individual checks ─────────────────────────────────────────────────────
-    def _check_executable(self, cmd: dict, path: str) -> list[ValidationIssue]:
-        """Note a command that has no executable body of its own.
+    def _longer_named_scripts(self, cid: str, declared_lc: set[str]) -> list[str]:
+        """Scripts whose name ends in '.<cid>' and that no command declares: for
+        COMMAND_ID 'resize' the file Resizer.resize.sh. Such a pair is a shortened
+        COMMAND_ID, since the engine looks a script up by the whole id. Library
+        scripts (lib_*, lib.*) and main scripts are never a command's script, so
+        lib.util.sh says nothing about a COMMAND_ID 'util'."""
+        ending = f".{cid.lower()}"
+        return sorted(
+            name for name in self._scripts_original()
+            if name.lower().endswith(ending) and name.lower() not in declared_lc
+            and self._is_synthesizable(name.lower())
+        )
+
+    def _check_executable(self, cmd: dict, path: str, declared_lc: set[str]) -> list[ValidationIssue]:
+        """Report a command that has no executable body of its own.
 
         A command runs either an inline COMMAND array (shell/applescript modes) or
         a script file named after its COMMAND_ID (exe_script_file modes). Having
         neither is a legitimate, common pattern when the command instead presents a
-        dialog/prompt — its init/OK subcommands do the work — or chains via
-        NEXT_COMMAND_ID. So we suppress entirely in those cases, and otherwise emit
-        an advisory `info` note (never an error/warning) that the command appears to
-        be a no-op. For script-file modes that note also surfaces a likely typo in
-        COMMAND_ID.
-        """
-        if any(k in cmd for k in _NO_BODY_OK_KEYS):
-            return []
+        dialog/prompt - its init/OK subcommands do the work - or chains via
+        NEXT_COMMAND_ID, so those are not reported.
 
+        For a script-file mode anything else is a warning: the control that names the
+        command resolves, so no other check sees a problem, and the click does
+        nothing. When a script exists under a longer name that ends in the COMMAND_ID
+        ('resize' beside Resizer.resize.sh) the id was shortened by mistake; that is
+        said, and it is reported for a command with a dialog or chain as well,
+        because the script was clearly meant to run.
+
+        It stays an `info` note for a DISABLED command and for the main command,
+        which an applet driven by its menu or services may leave without a script.
+        """
+        has_other_purpose = any(k in cmd for k in _NO_BODY_OK_KEYS)
         mode = effective_execution_mode(cmd)
         cid = cmd.get("COMMAND_ID")
         has_explicit_id = isinstance(cid, str) and cid and cid != _TOP_ID
 
         if mode in SCRIPT_FILE_MODES:
-            # Only check when the command has an explicit COMMAND_ID — the main
+            # Only check when the command has an explicit COMMAND_ID - the main
             # (top!) command resolves its script differently and must not false-flag.
-            if has_explicit_id and cid.lower() not in self._scripts():
-                return [ValidationIssue(
-                    "info", f"{path}.COMMAND_ID",
-                    f"EXECUTION_MODE resolves to a script file but no script named "
-                    f"'{cid}.*' exists in Contents/Resources/Scripts/ — the command "
-                    f"has no executable body. That is fine if it presents a dialog or "
-                    f"chains via NEXT_COMMAND_ID; otherwise it does nothing (check for "
-                    f"a typo in COMMAND_ID)."
-                )]
-        elif mode in INLINE_COMMAND_MODES:
+            if not has_explicit_id or cid.lower() in self._scripts():
+                return []
+            # EXTERNAL_BUNDLE_PATH moves the script lookup to that bundle's Scripts/
+            # (CreateScriptPathAndShell), which is not here to look into.
+            if "EXTERNAL_BUNDLE_PATH" in cmd:
+                return []
+            is_main = self._is_main_command(cmd)
+            if is_main and ("main" in self._scripts() or f"{self._group_key(cmd)}.main".lower() in self._scripts()):
+                return []
+            longer = [] if is_main else self._longer_named_scripts(cid, declared_lc)
+            if has_other_purpose and not longer:
+                return []
+            severity = "info" if is_main or cmd.get("DISABLED") is True else "warning"
+            message = f"no script named '{cid}.*' exists in Contents/Resources/Scripts/, so this command runs no script."
+            if longer:
+                message += (
+                    f" There is a script named '{longer[0]}': the COMMAND_ID must be the whole "
+                    f"script name without its extension. Use '{longer[0]}' here and in every "
+                    f"actionID or subcommand ID that names this command."
+                )
+            else:
+                message += " Add the script, or check the COMMAND_ID for a typo."
+            return [ValidationIssue(severity, f"{path}.COMMAND_ID", message)]
+        if has_other_purpose:
+            return []
+        if mode in INLINE_COMMAND_MODES:
             if "COMMAND" not in cmd:
                 return [ValidationIssue(
                     "info", f"{path}.COMMAND",
