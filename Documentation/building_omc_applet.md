@@ -37,7 +37,7 @@ Command Workshop (formerly OMC) is a low-code macOS app development engine that 
 
 `AppletBuilder.app` (included in the 5.0+ release) is the integrated development studio for Command Workshop applets. It handles creating new applets from templates, editing an existing applet's commands and scripts, managing services, and building (updating the runtime + codesigning).
 
-**To create a new applet**: Launch `AppletBuilder.app` — the New Applet dialog opens automatically. Fill in the name, bundle ID, choose a template, optionally enable embedded Python, pick an icon, and select a destination folder.
+**To create a new applet**: Launch `AppletBuilder.app` and choose **New Applet** in its Welcome window. Fill in the name, bundle ID, choose a template, optionally enable embedded Python, pick an icon, and select a destination folder.
 
 **To open an existing applet**: Drop the `.app` onto `AppletBuilder.app` (or onto its Dock icon) to open the project editor.
 

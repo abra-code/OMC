@@ -2,11 +2,20 @@
 
 AppletBuilder (`Distribution/AppletBuilder.app`) is the GUI tool for creating and editing Command Workshop (formerly OMC) applets. It is itself a Command Workshop applet.
 
-This guide describes the AppletBuilder UI workflows. It is intended for human users navigating the app. AI agents cannot drive AppletBuilder directly — they should ask the user to perform UI steps and then read/edit the resulting bundle files.
+This guide describes the AppletBuilder UI workflows. It is intended for human users navigating the app. AI agents do the same work with the `appletbuilder` command line (`Contents/Resources/Agents/appletbuilder` in AppletBuilder.app) and by editing the applet's files.
 
 ## Creating a New Applet
 
-Drop an existing `.app` onto AppletBuilder to open it for editing, or launch AppletBuilder without a drop to open the **New Applet** dialog.
+Launch AppletBuilder and its **Welcome** window opens:
+
+- **New Applet** opens the New Applet dialog, described below. **New** in the File menu opens the same dialog.
+- **Clone...** makes a new applet as a copy of an existing one, with its own name and identifier.
+- **Open...** opens an existing applet for editing. Dropping its `.app` onto AppletBuilder does the same, without the Welcome window.
+- The list shows the applets you opened or made recently: double-click one to open it.
+
+The window closes when an applet opens. **Welcome to AppletBuilder** in the File menu brings it back.
+
+The New Applet dialog starts from a template:
 
 | Template | What it creates |
 |----------|----------------|
@@ -63,7 +72,7 @@ The usual flow is to write and review the plan against your development copy - p
 - **Save** — writes to disk
 - **Edit** — opens in external editor
 
-The Element picker (top right of UI Files panel) shows the ActionUI JSON template of the element you pick in a window, to copy from and paste into your file. Its ids already come after the largest id in the file you are editing, so it can be pasted in as it is. The View entry shows the properties every element accepts.
+The Element picker (below the text, at the right) shows the ActionUI JSON template of the element you pick in a window, to copy from and paste into your file. Its ids already come after the largest id in the file you are editing, so it can be pasted in as it is. The View entry shows the properties every element accepts.
 
 **The executable's own identity.** Every signing (New Applet and Build) first gives the applet's executable in `Contents/MacOS` a Mach-O UUID of its own, derived from the bundle identifier. The executable is a copy of AppletBuilder's, and macOS identifies a program by that UUID for Local Network privacy: with one UUID in every applet, the "find devices on local networks" prompt and the row in System Settings > Privacy & Security > Local Network name whichever applet the Mac saw first, and one answer applies to all of them. The UUID depends only on the bundle identifier, so it is the same after every build and engine update and the user is not asked again; changing the bundle identifier makes the applet a new program to macOS. `Command.framework` is not changed. An applet that reaches the local network (or starts a tool that does) should also carry `NSLocalNetworkUsageDescription` in its Info.plist, the sentence macOS shows in the prompt. An applet built before this change keeps the shared UUID until it is built again. `Scripts/macho_set_uuid.py --show <executable>` in AppletBuilder prints the UUIDs.
 

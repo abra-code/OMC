@@ -30,7 +30,7 @@ $ACTIONUI_VALIDATE_OUTPUT"
         set_value "$UI_EDITED_LABEL_ID" "Verifier not found"
         ;;
     *)
-        set_value "$UI_EDITED_LABEL_ID" "$(ab_mark error)Validation errors"
+        set_value "$UI_EDITED_LABEL_ID" "$(ab_mark error)Errors"
         show_errors "ActionUI validation errors in $(/usr/bin/basename "$selected_path"):
 
 $ACTIONUI_VALIDATE_OUTPUT"
