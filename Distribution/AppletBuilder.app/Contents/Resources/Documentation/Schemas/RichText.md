@@ -24,12 +24,16 @@ JSON schema and usage documentation for `RichText` (ActionUIRichText add-on).
                                              //           to close, options for case / whole word / diacritics).
                                              //           Matches are painted behind the text without re-laying it
                                              //           out. Off, states["search"] still highlights (see below).
-     "remoteImages": "on-click",             // Optional (default "automatic"): when http / https images are fetched.
+     "remoteImages": "on-click",             // Optional (default "on-click", or what the host's configuration sets
+                                             //           as trust.remoteImages): when http / https images are fetched.
                                              //           "automatic": as soon as the document renders. "on-click": a
                                              //           placeholder shows the alt text and the image's host until
                                              //           the reader clicks it. "never": not fetched. data: images
                                              //           always show. Use "on-click" or "never" for Markdown a model
                                              //           or an agent wrote: an image URL can carry data out.
+                                             //           With "on-click", an image from a server the host named in its
+                                             //           configuration (trust.remoteImageOrigins) loads at once.
+                                             //           On the web the page's own server needs no entry there.
      "baseURL": "/path/to/README.md"         // Optional: where the Markdown lives, so relative image paths
                                              //           (logo.png, img/a.png, ../logo.png) are found: the
                                              //           path of the Markdown file or of its folder (a relative one starts

@@ -41,6 +41,12 @@ JSON schema and usage documentation for `WebView`.
    //   but cannot be changed after the view is first rendered.
    //   Use "source" for inline JS, "filePath" for the path of a .js file on disk, or
    //   "resourceName" to load a .js file from the app's main bundle (strip .js extension or include it).
+   // Note: a WebView saves a file only where the host says. With no download handler set
+   //   (ActionUIModel.shared.webViewDownloadHandler; actionUISetWebViewDownloadHandler in C) nothing a page
+   //   offers is saved. With one, each file is put to it and it answers with a path or cancels.
+   //   The native backing only: the .swiftUI backing saves no files.
+   //   Android: the WebView fetches no file. The handler (ActionUIModel.webViewDownloadHandler) is only told of
+   //   each one, with the user agent too, and the host fetches it or does nothing; it gives no path.
    // Baseline View properties (padding, hidden, foregroundStyle, font, background, frame, opacity,
    // cornerRadius, actionID, disabled, onAppearActionID, onDisappearActionID, etc.) are inherited.
  }
