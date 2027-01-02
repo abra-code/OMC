@@ -11,6 +11,7 @@
     "END_CANCEL_SUBCOMMAND_ID": { "types": ["string"], "subcommandRef": true },
     "WINDOW_DID_ACTIVATE_SUBCOMMAND_ID": { "types": ["string"], "subcommandRef": true },
     "WINDOW_DID_DEACTIVATE_SUBCOMMAND_ID": { "types": ["string"], "subcommandRef": true },
-    "ALLOW_ACTIONS_FROM_LOADED_CONTENT": { "types": ["boolean", "array"], "description": "Whether content a LoadableView loads from outside the applet (a web address, a file that is not the applet's) may run commands: true for every command, or an array of the COMMAND_IDs it may run. Default: none." }
+    "ALLOW_ACTIONS_FROM_LOADED_CONTENT": { "types": ["boolean", "array"], "description": "Whether content a LoadableView loads from outside the applet (a web address, a file that is not the applet's) may run commands: true for every command, or an array of the COMMAND_IDs it may run. Default: none." },
+    "VALUES_NOT_EXPORTED": { "types": ["array"], "itemTypes": ["integer", "string"], "description": "Ids of the views whose values commands do not get as environment variables, for texts that can be long (macOS allows 1 MB for arguments and environment together). A command reads such a value with STANDARD_INPUT_PIPE [\"__ACTIONUI_VIEW_N_VALUE__\"]." }
   }
 }

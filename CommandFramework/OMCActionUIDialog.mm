@@ -118,6 +118,37 @@ OMCActionUIDialog::CreateControlValue(SInt32 inSpecialWordID, CFStringRef inCont
 }
 
 void
+OMCActionUIDialog::SetValuesNotExported(CFArrayRef inViewIDs) noexcept
+{
+	mViewIDsNotExported.Adopt( CFSetCreateMutable(kCFAllocatorDefault, 0, &kCFTypeSetCallBacks) );
+	if((mViewIDsNotExported == nullptr) || (inViewIDs == nullptr))
+		return;
+
+	CFIndex count = CFArrayGetCount(inViewIDs);
+	for(CFIndex i = 0; i < count; i++)
+	{
+		CFTypeRef oneID = CFArrayGetValueAtIndex(inViewIDs, i);
+		SInt64 number = 0;
+		CFNumberRef numberRef = ACFType<CFNumberRef>::DynamicCast(oneID);
+		CFStringRef stringRef = ACFType<CFStringRef>::DynamicCast(oneID);
+		if(numberRef != nullptr)
+		{
+			// False for a fraction such as 2.5, which is not an id: do not take it as 2
+			if( !CFNumberGetValue(numberRef, kCFNumberSInt64Type, &number) )
+				continue;
+		}
+		else if(stringRef != nullptr)
+			number = CFStringGetIntValue(stringRef);
+
+		if(number <= 0)
+			continue; // not the id of a view
+
+		CFObj<CFStringRef> viewID( CFStringCreateWithFormat(kCFAllocatorDefault, nullptr, CFSTR("%lld"), (long long)number) );
+		CFSetAddValue(mViewIDsNotExported, (CFStringRef)viewID);
+	}
+}
+
+void
 OMCActionUIDialog::AddEnvironmentVariablesForAllControls(CFMutableDictionaryRef ioEnvironList) noexcept
 {
 	if(mControlValues == nullptr)
@@ -136,6 +167,9 @@ OMCActionUIDialog::AddEnvironmentVariablesForAllControls(CFMutableDictionaryRef 
 		CFStringRef controlID = ACFType<CFStringRef>::DynamicCast(keyList[i]);
 		CFDictionaryRef partsDict = ACFType<CFDictionaryRef>::DynamicCast(valueList[i]);
 		if((controlID == nullptr) || (partsDict == nullptr))
+			continue;
+
+		if((mViewIDsNotExported != nullptr) && CFSetContainsValue(mViewIDsNotExported, controlID))
 			continue;
 
 		CFIndex partsCount = CFDictionaryGetCount(partsDict);

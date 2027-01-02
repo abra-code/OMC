@@ -1020,6 +1020,12 @@ def test_remote_loadable_views() -> None:
         rc, out = verify("wrongtype", "<string>yes</string>")
         check("a string for the key is an error", rc == 1 and "ALLOW_ACTIONS_FROM_LOADED_CONTENT" in out, f"got {rc}: {out.strip()}")
 
+        not_exported = "<false/><key>VALUES_NOT_EXPORTED</key>"
+        rc, out = verify("notexported", not_exported + "<array><integer>100</integer><string>200</string></array>")
+        check("VALUES_NOT_EXPORTED takes ids as numbers or strings", rc == 0, f"got {rc}: {out.strip()}")
+        rc, out = verify("notexportedwrong", not_exported + "<integer>100</integer>")
+        check("one id without a list is an error", rc == 1 and "VALUES_NOT_EXPORTED" in out, f"got {rc}: {out.strip()}")
+
 
 def main() -> int:
     if not VERIFIER.exists():

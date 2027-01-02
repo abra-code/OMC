@@ -342,7 +342,8 @@ OMCActionUIWindow::~OMCActionUIWindow()
 void
 OMCActionUIWindow::Init()
 {
-	mDialog.Adopt( new OMCActionUIDialog() );
+	OMCActionUIDialog *actionUIDialog = new OMCActionUIDialog();
+	mDialog.Adopt( actionUIDialog );
 	mDialog->SetControlAccessor( std::make_unique<WindowAccessor>(weak_from_this()) );
 	mCommandRuntimeData->SetAssociatedDialogUUID(mDialog->GetDialogUUID());
 
@@ -388,6 +389,12 @@ OMCActionUIWindow::Init()
 			}
 		}
 	}
+
+	// A long text does not fit into the environment: macOS gives a process 1 MB for its arguments and
+	// environment together, and above that no command of the window starts
+	CFArrayRef valuesNotExported = nullptr;
+	if( params.GetValue( CFSTR("VALUES_NOT_EXPORTED"), valuesNotExported ) && (valuesNotExported != nullptr) )
+		actionUIDialog->SetValuesNotExported(valuesNotExported);
 
 	CFObj<CFStringRef> windowTitle;
 	params.CopyValue( CFSTR("WINDOW_TITLE"), windowTitle );

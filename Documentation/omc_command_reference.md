@@ -283,10 +283,13 @@ Nib (Interface Builder) dialogs are no longer supported: since 6.0 a command wit
 | `WINDOW_TITLE` | String | No | Static window title. Overrides the default title derived from the associated file or command name. |
 | `WINDOW_TYPE` | String | No | Window type: `floating` (utility panel, stays above normal windows), `global_floating` (utility panel, stays above all windows including from other apps). Default is a regular window. |
 | `ALLOW_ACTIONS_FROM_LOADED_CONTENT` | Boolean or Array | No (default: none) | Whether content that a `LoadableView` of the window loads from outside the applet may run commands (since 6.1.1): `true` for every command, or an array of the `COMMAND_ID`s it may run. See the note below. |
+| `VALUES_NOT_EXPORTED` | Array<Integer> | No (default: none) | Ids of the views whose values the window's commands do not get as `OMC_ACTIONUI_VIEW_N_VALUE` or `OMC_ACTIONUI_TABLE_N_COLUMN_M_VALUE` (since 6.2). For text editors, whose text can be long. See the note below. |
 
 > **Note**: `ACTIONUI_WINDOW` uses **actionIDs** defined in the JSON. Buttons in the JSON should have an `actionID` property that matches the `COMMAND_ID` of the handler you want to execute.
 >
 > **Window types**: `floating` and `global_floating` create an `NSPanel` with the utility window appearance (small title bar). `floating` uses `NSFloatingWindowLevel` and hides when the app is deactivated. `global_floating` uses `kCGUtilityWindowLevel` and remains visible even when the app is not active. These match the behavior of `OUTPUT_WINDOW_SETTINGS` window types.
+>
+> **Long texts** (since 6.2): every command of a window gets the values of all its views as environment variables. macOS gives a process 1 MB for its arguments and its environment together, so with more text than that in the window no command of it starts, not even one that does not use the text. List such views in `VALUES_NOT_EXPORTED`, for example `[100, 200]`, and let the command that needs the text read it from its standard input, which has no such limit: `"STANDARD_INPUT_PIPE": ["__ACTIONUI_VIEW_100_VALUE__"]`. A Python handler can read it with `omc.window().get_string(100)` instead. Do not put the `__ACTIONUI_VIEW_100_VALUE__` of a long text into `COMMAND`: it becomes an argument there.
 >
 > **Content loaded from outside the applet** (since 6.1.1): a `LoadableView` can show ActionUI JSON from a web address (`url`) or from a file that is not in the applet (`filePath`). That content is not the applet's own: whoever serves the address, or can write the file, decides what it is. Its `actionID`s (also the ones that fire without a click, such as `onAppearActionID`) therefore run no command unless the window allows it with `ALLOW_ACTIONS_FROM_LOADED_CONTENT`. Prefer the array form and list only commands that are safe to run for anyone who controls that content; remember that the values of its controls reach the command too. A refused action writes one line to the system log, starting with `OMC: action refused`. The window's own JSON, and what a `LoadableView` loads from the applet's resources by `name`, are not affected.
 >
@@ -1168,7 +1171,7 @@ Controls how multiple selected objects (files/folders) are handled. Defaults to 
 
 ### `STANDARD_INPUT_PIPE` – Stdin Piping
 
-Pipes context (e.g., text) to command stdin. Array of strings/special words (no env vars). Works only with popen modes (`exe_shell_script`, etc.).
+Pipes context (e.g., text) to command stdin. Array of strings/special words (no env vars). Works only with popen modes (`exe_shell_script`, `exe_script_file`, etc.).
 
 | Key | Type | Default | Description & Best Practices | Example |
 |-----|------|---------|------------------------------|---------|
@@ -1188,6 +1191,18 @@ Pipes context (e.g., text) to command stdin. Array of strings/special words (no 
     "grep 'hello'"
   ],
   "EXECUTION_MODE": "exe_shell_script_with_output_window"
+}
+```
+
+**Example** (the whole text of a window's text editor with id 100, for the script `MyApp.save.sh`, which reads it with `/bin/cat`):
+```json
+{
+  "NAME": "MyApp",
+  "COMMAND_ID": "MyApp.save",
+  "EXECUTION_MODE": "exe_script_file",
+  "STANDARD_INPUT_PIPE": [
+    "__ACTIONUI_VIEW_100_VALUE__"
+  ]
 }
 ```
 

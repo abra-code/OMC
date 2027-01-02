@@ -601,6 +601,80 @@ static NSString *Run(NSString *letter, NSUInteger count)
     [busyTimer invalidate];
 }
 
+#pragma mark - Values not exported
+
+/// A text editor (id 2) with 1.5 MB in 1500 lines: macOS gives a process 1 MB for its arguments and
+/// environment together. With the view in VALUES_NOT_EXPORTED the next command still starts, has no variable for
+/// it, has the other field's, and reads the whole text from its standard input. The id is given as a
+/// number and as a string.
+- (void)testLongTextOfAViewNotExportedReachesACommandOnStandardInput
+{
+    [self checkLongTextNotExportedWithID:@2 label:@"number"];
+    [self checkLongTextNotExportedWithID:@"2" label:@"string"];
+}
+
+- (void)checkLongTextNotExportedWithID:(id)viewID label:(NSString *)label
+{
+    NSString *name = [@"RunLoopNotExported_" stringByAppendingString:label];
+    NSString *initScript = @"tool=\"$OMC_OMC_SUPPORT_PATH/omc_dialog_control\"\n"
+                            "/usr/bin/awk 'BEGIN { for (i = 0; i < 1500; i++) printf \"%0999d\\n\", i }' | \"$tool\" \"$OMC_ACTIONUI_WINDOW_UUID\" 2 omc_set_value_from_stdin\n"
+                            "\"$tool\" \"$OMC_ACTIONUI_WINDOW_UUID\" 3 \"Azrael\"\n";
+    NSString *readScript = @"f=\"/tmp/OMC_test_runloop_notexported_${OMC_ACTIONUI_WINDOW_UUID}\"\n"
+                            "count=\"$(/usr/bin/wc -l | /usr/bin/tr -d ' ')\"\n"
+                            "echo \"${OMC_ACTIONUI_VIEW_2_VALUE-no variable} ${OMC_ACTIONUI_VIEW_3_VALUE} ${count}\" > \"$f.tmp\"\n"
+                            "/bin/mv \"$f.tmp\" \"$f\"\n";
+    NSArray *commands = @[
+        @{ @"NAME": name, @"ACTIVATION_MODE": @"act_always", @"EXECUTION_MODE": @"exe_shell_script",
+           @"COMMAND": @[@"echo \"${OMC_ACTIONUI_WINDOW_UUID}\"\n"],
+           @"ACTIONUI_WINDOW": @{ @"JSON_NAME": @"NotExported", @"INIT_SUBCOMMAND_ID": @"notexported.init",
+                                  @"END_CANCEL_SUBCOMMAND_ID": @"notexported.cancel", @"IS_BLOCKING": @NO,
+                                  @"VALUES_NOT_EXPORTED": @[viewID] } },
+        @{ @"NAME": name, @"COMMAND_ID": @"notexported.init", @"EXECUTION_MODE": @"exe_shell_script",
+           @"COMMAND": @[initScript], @"NEXT_COMMAND_ID": @"notexported.read" },
+        @{ @"NAME": name, @"COMMAND_ID": @"notexported.read", @"EXECUTION_MODE": @"exe_shell_script",
+           @"STANDARD_INPUT_PIPE": @[@"__ACTIONUI_VIEW_2_VALUE__"], @"COMMAND": @[readScript],
+           @"ENVIRONMENT_VARIABLES": @{ @"OMC_ACTIONUI_VIEW_2_VALUE": @"" } }, // not exported, listed or not
+        @{ @"NAME": name, @"COMMAND_ID": @"notexported.cancel", @"EXECUTION_MODE": @"exe_shell_script",
+           @"COMMAND": @[@"true\n"] },
+        @{ @"NAME": name, @"COMMAND_ID": @"close_window", @"ACTIVATION_MODE": @"act_selected_text",
+           @"EXECUTION_MODE": @"exe_shell_script",
+           @"COMMAND": @[@"\"$OMC_OMC_SUPPORT_PATH/omc_dialog_control\" \"$OMC_OBJ_TEXT\" omc_window omc_terminate_cancel\n"] },
+    ];
+    NSURL *bundleURL = [OMCBundleTestHelper createTestBundle:name withCommands:commands scripts:@{}];
+    XCTAssertNotNil(bundleURL);
+    if (bundleURL == nil)
+        return;
+    [self.bundlesToCleanup addObject:bundleURL];
+    NSString *json = @"{\"type\": \"VStack\", \"id\": 1, \"children\": [{\"type\": \"TextEditor\", \"id\": 2}, {\"type\": \"TextField\", \"id\": 3}]}";
+    NSString *lproj = [[bundleURL path] stringByAppendingPathComponent:@"Contents/Resources/Base.lproj"];
+    [[NSFileManager defaultManager] createDirectoryAtPath:lproj withIntermediateDirectories:YES attributes:nil error:nil];
+    XCTAssertTrue([json writeToFile:[lproj stringByAppendingPathComponent:@"NotExported.json"] atomically:YES encoding:NSUTF8StringEncoding error:nil]);
+
+    OMCTestExecutionObserver *observer = [OMCTestExecutionObserver new];
+    OSStatus err = [OMCCommandExecutor runCommand:name forCommandFile:[bundleURL path]
+                                      withContext:[NSURL fileURLWithPath:NSHomeDirectory()]
+                                     useNavDialog:NO allowKeyWindowSubcommand:NO delegate:observer];
+    XCTAssertEqual(err, noErr);
+    XCTAssertTrue([observer waitForCompletionWithTimeout:kRunLoopTestTimeout]);
+    NSString *uuid = [[observer waitForFirstOutputLineWithTimeout:kRunLoopTestTimeout] stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet] ?: @"";
+    XCTAssertTrue(uuid.length > 0, @"The window command should print its UUID");
+    if (uuid.length == 0)
+        return;
+
+    NSString *valuePath = [NSString stringWithFormat:@"/tmp/OMC_test_runloop_notexported_%@", uuid];
+    [self.filesToCleanup addObject:valuePath];
+    XCTAssertTrue([self spinUntil:^BOOL{ return [[NSFileManager defaultManager] fileExistsAtPath:valuePath]; }
+                          timeout:kRunLoopTestTimeout], @"The command should start although the window holds 1.5 MB of text (%@)", label);
+    NSString *value = [[NSString stringWithContentsOfFile:valuePath encoding:NSUTF8StringEncoding error:nil]
+                       stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+    XCTAssertEqualObjects(value, @"no variable Azrael 1500", @"id as a %@", label);
+
+    OMCTestExecutionObserver *closeObserver = [OMCTestExecutionObserver new];
+    [OMCCommandExecutor runCommand:@"close_window" forCommandFile:[bundleURL path] withContext:uuid
+                      useNavDialog:NO allowKeyWindowSubcommand:NO delegate:closeObserver];
+    XCTAssertTrue([closeObserver waitForCompletionWithTimeout:kRunLoopTestTimeout]);
+}
+
 #pragma mark - PROGRESS with DELAY
 
 - (BOOL)progressWindowVisibleWithTitle:(NSString *)title

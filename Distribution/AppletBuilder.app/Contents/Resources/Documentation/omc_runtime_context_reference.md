@@ -140,10 +140,10 @@ Access ActionUI view values using dynamic special words:
 
 | Special Word | Environment Variable | Description |
 |--------------|---------------------|-------------|
-| `__ACTIONUI_VIEW_N_VALUE__` | `OMC_ACTIONUI_VIEW_N_VALUE` | Value of ActionUI view with given integer ID. |
-| `__ACTIONUI_TABLE_<ID>_COLUMN_<N>_VALUE__` | `OMC_ACTIONUI_TABLE_<ID>_COLUMN_<N>_VALUE` | ActionUI Table selected row, column N (1-based). |
+| `__ACTIONUI_VIEW_N_VALUE__` | `OMC_ACTIONUI_VIEW_N_VALUE` | Value of ActionUI view with given integer ID. Not exported when the window lists the ID in `VALUES_NOT_EXPORTED`. |
+| `__ACTIONUI_TABLE_<ID>_COLUMN_<N>_VALUE__` | `OMC_ACTIONUI_TABLE_<ID>_COLUMN_<N>_VALUE` | ActionUI Table selected row, column N (1-based). Not exported when the window lists the ID in `VALUES_NOT_EXPORTED`. |
 | `__ACTIONUI_TABLE_<ID>_COLUMN_<N>_ALL_ROWS__` | `OMC_ACTIONUI_TABLE_<ID>_COLUMN_<N>_ALL_ROWS` | ActionUI Table all rows in column N (1-based). |
-| `__ACTIONUI_TABLE_<ID>_COLUMN_0_VALUE__` | `OMC_ACTIONUI_TABLE_<ID>_COLUMN_0_VALUE` | ActionUI Table selected row, all columns combined (tab-separated). |
+| `__ACTIONUI_TABLE_<ID>_COLUMN_0_VALUE__` | `OMC_ACTIONUI_TABLE_<ID>_COLUMN_0_VALUE` | ActionUI Table selected row, all columns combined (tab-separated). Not exported when the window lists the ID in `VALUES_NOT_EXPORTED`. |
 
 > **Note**: Table column indexes are **1-based** (column 1, 2, 3, ...). Column 0 is special - it returns all columns combined as a tab-separated string.
 

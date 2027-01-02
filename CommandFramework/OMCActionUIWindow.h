@@ -15,7 +15,8 @@
 //
 //  Command.plist SCHEMA SOURCE OF TRUTH - ACTIONUI_WINDOW (JSON_NAME, WINDOW_TYPE enum
 //  [floating/global_floating], WINDOW_TITLE, IS_BLOCKING, INIT_SUBCOMMAND_ID, END_OK_SUBCOMMAND_ID,
-//  END_CANCEL_SUBCOMMAND_ID, WINDOW_DID_ACTIVATE_SUBCOMMAND_ID, WINDOW_DID_DEACTIVATE_SUBCOMMAND_ID).
+//  END_CANCEL_SUBCOMMAND_ID, WINDOW_DID_ACTIVATE_SUBCOMMAND_ID, WINDOW_DID_DEACTIVATE_SUBCOMMAND_ID,
+//  ALLOW_ACTIONS_FROM_LOADED_CONTENT, VALUES_NOT_EXPORTED).
 //  JSON_NAME resolves to a .json anywhere under Resources (root / localized .lproj); the subcommand-ID
 //  keys reference COMMAND_IDs. Adding, removing, renaming, deprecating or retyping any key (or enum
 //  value) here REQUIRES updating the matching verifier schema and rebuilding the skill, else the
