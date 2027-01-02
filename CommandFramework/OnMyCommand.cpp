@@ -2502,6 +2502,20 @@ OnMyCommand::CreateAugmentedCommandArray(CFArrayRef existingCommands)
 }
 
 
+// The text between the paths of several files: the command's own SEPARATOR, else the one inherited from the parent
+// context, else a new line. An empty SEPARATOR is a choice too: nothing between the paths.
+static CFStringRef
+GetMulObjSeparator(const CommandDescription &inCommand, const OMCContextData &inContextData)
+{
+	if(inCommand.mulObjSeparator != nullptr)
+		return inCommand.mulObjSeparator.Get();
+
+	if(inContextData.mulObjSeparator != nullptr)
+		return inContextData.mulObjSeparator.Get();
+
+	return CFSTR("\n");
+}
+
 CFMutableStringRef
 OnMyCommand::CreateCommandStringWithObjects(CFArrayRef inFragments,
                                               CommandRuntimeData &commandRuntimeData,
@@ -2538,7 +2552,7 @@ OnMyCommand::CreateCommandStringWithObjects(CFArrayRef inFragments,
 	// command's explicit values take priority; fall back to potential parent context values if not set
 	CFStringRef mulObjPrefix = currCommand.mulObjPrefix != nullptr ? currCommand.mulObjPrefix.Get() : contextData.mulObjPrefix.Get();
 	CFStringRef mulObjSuffix = currCommand.mulObjSuffix != nullptr ? currCommand.mulObjSuffix.Get() : contextData.mulObjSuffix.Get();
-	CFStringRef mulObjSeparator = currCommand.mulObjSeparator != nullptr ? currCommand.mulObjSeparator.Get() : contextData.mulObjSeparator.Get();
+	CFStringRef mulObjSeparator = GetMulObjSeparator(currCommand, contextData);
 	
 	for(CFIndex i = 0; i < theCount; i++ )
 	{
@@ -2584,7 +2598,7 @@ OnMyCommand::CreateCommandStringWithText(CFArrayRef inFragments,
 	// Needed without context objects too: a CHOOSE_*_DIALOG with ALLOW_MULTIPLE_ITEMS combines its paths with them.
 	CFStringRef mulObjPrefix = currCommand.mulObjPrefix != nullptr ? currCommand.mulObjPrefix.Get() : contextData.mulObjPrefix.Get();
 	CFStringRef mulObjSuffix = currCommand.mulObjSuffix != nullptr ? currCommand.mulObjSuffix.Get() : contextData.mulObjSuffix.Get();
-	CFStringRef mulObjSeparator = currCommand.mulObjSeparator != nullptr ? currCommand.mulObjSeparator.Get() : contextData.mulObjSeparator.Get();
+	CFStringRef mulObjSeparator = GetMulObjSeparator(currCommand, contextData);
 
 	for(CFIndex i = 0; i < theCount; i++ )
 	{
@@ -2623,7 +2637,7 @@ OnMyCommand::CreateEnvironmentVariablesDict(CFStringRef inObjTextRef, CommandRun
 	// Needed without context objects too: a CHOOSE_*_DIALOG with ALLOW_MULTIPLE_ITEMS combines its paths with them.
 	CFStringRef mulObjPrefix = currCommand.mulObjPrefix != nullptr ? currCommand.mulObjPrefix.Get() : contextData.mulObjPrefix.Get();
 	CFStringRef mulObjSuffix = currCommand.mulObjSuffix != nullptr ? currCommand.mulObjSuffix.Get() : contextData.mulObjSuffix.Get();
-	CFStringRef mulObjSeparator = currCommand.mulObjSeparator != nullptr ? currCommand.mulObjSeparator.Get() : contextData.mulObjSeparator.Get();
+	CFStringRef mulObjSeparator = GetMulObjSeparator(currCommand, contextData);
 
     if(contextData.objectList.size() > 0)
 	{

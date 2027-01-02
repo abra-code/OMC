@@ -59,13 +59,25 @@ check "a window opened without files" "yes" "$([ -n "$window" ] && printf yes ||
 itest_answer_open "$first" "$second"
 itest_run fixture.add --window "$window" > /dev/null
 itest_wait_idle
-check "its command takes the separator of the command that opened the window" "$(printf 'add::%s\n%s' "$first" "$second")" "$(/bin/cat "$ITEST_WORK/add.txt" 2>/dev/null)"
+check "its command takes the separator of the command that opened the window" "add::$first|$second" "$(/bin/cat "$ITEST_WORK/add.txt" 2>/dev/null)"
 itest_close "$window" > /dev/null
 itest_wait_idle
+/bin/rm -f "$ITEST_WORK/add.txt"
 itest_answer_open "$first" "$second"
 itest_run fixture.add > /dev/null
 itest_wait_idle
-check "with no settings anywhere nothing goes between" "add::$first$second" "$(/bin/cat "$ITEST_WORK/add.txt" 2>/dev/null)"
+check "with no settings anywhere there is one path per line" "$(printf 'add::%s\n%s' "$first" "$second")" "$(/bin/cat "$ITEST_WORK/add.txt" 2>/dev/null)"
+
+section "A command's own files taken together: a new line between them unless SEPARATOR says otherwise"
+run="$(itest_run fixture.together --file "$first" --file "$second")"
+itest_wait_idle
+check "no SEPARATOR: one path per line" "$(printf 'together:%s\n%s' "$first" "$second")" "$(itest_output "$run")"
+run="$(itest_run fixture.together --file "$first")"
+itest_wait_idle
+check "one file gets no separator" "together:$first" "$(itest_output "$run")"
+run="$(itest_run fixture.joined --file "$first" --file "$second")"
+itest_wait_idle
+check "an empty SEPARATOR: nothing between" "joined:$first$second" "$(itest_output "$run")"
 
 section "Canceled panels do not run the command"
 itest_answer_cancel
