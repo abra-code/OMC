@@ -64,7 +64,7 @@
 		</dict>
 	</array>
 	<key>CFBundleVersion</key>
-	<string>6.1.1</string>
+	<string>6.2.0</string>
 	<key>CommandAppletLinuxDependencies</key>
 	<array>
 		<dict>
