@@ -2,6 +2,7 @@
 
 /bin/mkdir -p "$ITEST_WORK/in/sub1" "$ITEST_WORK/in/sub2" "$ITEST_WORK/out"
 printf 'data\n' > "$ITEST_WORK/in/input.txt"
+printf 'data\n' > "$ITEST_WORK/in/second file.txt"
 
 section "A save panel takes the queued path"
 itest_answer_save "$ITEST_WORK/out/report.txt"
@@ -32,6 +33,39 @@ output="$(itest_output "$run")"
 check_contains "the handler got the first folder" "$ITEST_WORK/in/sub1" "$output"
 check_contains "and the second" "$ITEST_WORK/in/sub2" "$output"
 check "the record lists both" "2" "$(itest_panel last paths | /usr/bin/wc -l | /usr/bin/tr -d ' ')"
+
+# A panel's paths are put together with the separator, prefix and suffix of MULTIPLE_OBJECT_SETTINGS,
+# also when the command has no files of its own (no OMC_OBJ_PATH), as in a window opened empty.
+section "Several chosen files are put together as MULTIPLE_OBJECT_SETTINGS says"
+first="$ITEST_WORK/in/input.txt"
+second="$ITEST_WORK/in/second file.txt"
+itest_answer_open "$first" "$second"
+run="$(itest_run fixture.several)"
+itest_wait_idle
+check "the command's own prefix, suffix and separator" "$(printf 'several:<%s>\n<%s>' "$first" "$second")" "$(itest_output "$run")"
+itest_answer_open "$first"
+run="$(itest_run fixture.several)"
+itest_wait_idle
+check "one file gets no separator" "several:<$first>" "$(itest_output "$run")"
+itest_answer_open "$first" "$second"
+run="$(itest_run fixture.inline)"
+itest_wait_idle
+check "a shell command gets one argument per file" "$(printf 'inline:%s\ninline:%s' "$first" "$second")" "$(itest_output "$run")"
+before="$(itest_windows)"
+itest_run fixture.list > /dev/null
+itest_wait_idle
+window="$(itest_new_window "$before")"
+check "a window opened without files" "yes" "$([ -n "$window" ] && printf yes || printf no)"
+itest_answer_open "$first" "$second"
+itest_run fixture.add --window "$window" > /dev/null
+itest_wait_idle
+check "its command takes the separator of the command that opened the window" "$(printf 'add::%s\n%s' "$first" "$second")" "$(/bin/cat "$ITEST_WORK/add.txt" 2>/dev/null)"
+itest_close "$window" > /dev/null
+itest_wait_idle
+itest_answer_open "$first" "$second"
+itest_run fixture.add > /dev/null
+itest_wait_idle
+check "with no settings anywhere nothing goes between" "add::$first$second" "$(/bin/cat "$ITEST_WORK/add.txt" 2>/dev/null)"
 
 section "Canceled panels do not run the command"
 itest_answer_cancel

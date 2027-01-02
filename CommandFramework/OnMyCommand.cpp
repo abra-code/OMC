@@ -2574,10 +2574,17 @@ OnMyCommand::CreateCommandStringWithText(CFArrayRef inFragments,
 		return nullptr;
 
 	CommandDescription &currCommand = GetCurrentCommand();
+	OMCContextData &contextData = commandRuntimeData.GetContextData();
 	ARefCountedObj<OMCDialog> activeDialog = OMCDialog::FindDialogByUUID(commandRuntimeData.GetAssociatedDialogUUID());
 
 	ACFArr fragments(inFragments);
 	CFIndex theCount = fragments.GetCount();
+
+	// command's explicit values take priority; fall back to potential parent context values if not set.
+	// Needed without context objects too: a CHOOSE_*_DIALOG with ALLOW_MULTIPLE_ITEMS combines its paths with them.
+	CFStringRef mulObjPrefix = currCommand.mulObjPrefix != nullptr ? currCommand.mulObjPrefix.Get() : contextData.mulObjPrefix.Get();
+	CFStringRef mulObjSuffix = currCommand.mulObjSuffix != nullptr ? currCommand.mulObjSuffix.Get() : contextData.mulObjSuffix.Get();
+	CFStringRef mulObjSeparator = currCommand.mulObjSeparator != nullptr ? currCommand.mulObjSeparator.Get() : contextData.mulObjSeparator.Get();
 
 	for(CFIndex i = 0; i < theCount; i++ )
 	{
@@ -2588,7 +2595,7 @@ OnMyCommand::CreateCommandStringWithText(CFArrayRef inFragments,
 								nullptr, 0, -1,
 								inObjTextRef, currCommand,
                                 commandRuntimeData, activeDialog,
-								nullptr, nullptr, nullptr,
+								mulObjSeparator, mulObjPrefix, mulObjSuffix,
 								escSpecialCharsMode,
 								inLocTableName, inLocBundleRef );
 		}
@@ -2611,6 +2618,13 @@ OnMyCommand::CreateEnvironmentVariablesDict(CFStringRef inObjTextRef, CommandRun
 													currCommand.customEnvironVariables) );
 
     OMCContextData &contextData = commandRuntimeData.GetContextData();
+
+	// command's explicit values take priority; fall back to potential parent context values if not set.
+	// Needed without context objects too: a CHOOSE_*_DIALOG with ALLOW_MULTIPLE_ITEMS combines its paths with them.
+	CFStringRef mulObjPrefix = currCommand.mulObjPrefix != nullptr ? currCommand.mulObjPrefix.Get() : contextData.mulObjPrefix.Get();
+	CFStringRef mulObjSuffix = currCommand.mulObjSuffix != nullptr ? currCommand.mulObjSuffix.Get() : contextData.mulObjSuffix.Get();
+	CFStringRef mulObjSeparator = currCommand.mulObjSeparator != nullptr ? currCommand.mulObjSeparator.Get() : contextData.mulObjSeparator.Get();
+
     if(contextData.objectList.size() > 0)
 	{
 		if(currCommand.sortMethod == kSortMethodByName)
@@ -2623,11 +2637,6 @@ OnMyCommand::CreateEnvironmentVariablesDict(CFStringRef inObjTextRef, CommandRun
             contextData.clipboardText.Adopt( OMCCopyClipboardText(currCommand.textReplaceOptions), kCFObjDontRetain );
 		}
 
-		// command's explicit values take priority; fall back to potential parent context values if not set
-		CFStringRef mulObjPrefix = currCommand.mulObjPrefix != nullptr ? currCommand.mulObjPrefix.Get() : contextData.mulObjPrefix.Get();
-		CFStringRef mulObjSuffix = currCommand.mulObjSuffix != nullptr ? currCommand.mulObjSuffix.Get() : contextData.mulObjSuffix.Get();
-		CFStringRef mulObjSeparator = currCommand.mulObjSeparator != nullptr ? currCommand.mulObjSeparator.Get() : contextData.mulObjSeparator.Get();
-		
 		PopulateEnvironList( outEnviron, commandRuntimeData,
                             contextData.objectList.data(), contextData.objectList.size(), contextData.currObjectIndex,
                             contextData.clipboardText, currCommand,
@@ -2639,7 +2648,7 @@ OnMyCommand::CreateEnvironmentVariablesDict(CFStringRef inObjTextRef, CommandRun
 		PopulateEnvironList( outEnviron, commandRuntimeData,
 					nullptr, 0, -1,
 					inObjTextRef, currCommand,
-					nullptr, nullptr, nullptr);
+					mulObjSeparator, mulObjPrefix, mulObjSuffix);
 	}
 
 	// The generic spelling of the window UUID, alongside OMC's own OMC_-prefixed one. The remote
