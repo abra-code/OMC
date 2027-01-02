@@ -160,8 +160,15 @@ _MAIN_JSON = {
         # quotes and a backslash has to survive the round trip intact.
         {"type": "TextField", "id": 146,
          "properties": {"text": "a 'b' \"c\" \\d"}},
+        # For VALUES_NOT_EXPORTED, which Main's window gives for 160, 161 and 162. 161 is
+        # also in Sheet, whose window does not list it; 162 is in a document loaded here.
+        {"type": "TextEditor", "id": 160, "properties": {"text": "declared"}},
+        {"type": "TextEditor", "id": 161},
+        {"type": "LoadableView", "properties": {"name": "Loaded.json"}},
     ],
 }
+
+_LOADED_JSON = {"type": "VStack", "children": [{"type": "TextEditor", "id": 162}]}
 
 # A second document, so the known-ids union covers ids from more than one file -
 # which is also the harness's admitted v1 masking limitation.
@@ -175,6 +182,7 @@ _SHEET_JSON = {
         # takes one document, never a union" a testable rule rather than a
         # style preference.
         {"type": "Toggle", "id": 140, "properties": {"isOn": False}},
+        {"type": "TextField", "id": 161},
     ],
 }
 
@@ -376,6 +384,16 @@ printf 'VERSION=%s\nPOSIX=%s\n' "${BASH_VERSION:-none}" "${posix_state:-none}" \
     > "${TMPDIR}shell.txt"
 exit 0
 ''',
+    # Gets its text from STANDARD_INPUT_PIPE; says which values are in its environment.
+    "Fixture.LongText.sh": r'''
+/bin/cat > "${TMPDIR}longtext.txt"
+env | /usr/bin/sed -n 's/^\(OMC_ACTIONUI_[A-Z]*_16[0-9]_[A-Z0-9_]*\)=.*/\1/p' | LC_ALL=C /usr/bin/sort > "${TMPDIR}longtext.env"
+exit 5
+''',
+    # Has an input and does not read it.
+    "Fixture.ignoresinput.sh": r'''
+exit 0
+''',
     "Fixture.readsstdin.sh": r'''
 read line
 printf '%s\n' "${line:-nothing}" > "${TMPDIR}stdin.txt"
@@ -476,8 +494,21 @@ def make_applet(root: Path, *, name: str = "Fixture", broken_manifest: bool = Fa
         "COMMAND_ID": "Fixture.main",
         "EXECUTION_MODE": "exe_script_file",
         "ACTIVATION_MODE": "act_always",
-        "ACTIONUI_WINDOW": {"JSON_NAME": "Main", "INIT_SUBCOMMAND_ID": "Fixture.main.init"},
+        "ACTIONUI_WINDOW": {"JSON_NAME": "Main", "INIT_SUBCOMMAND_ID": "Fixture.main.init",
+                            "VALUES_NOT_EXPORTED": [160, 161, 162]},
+    }, {
+        "NAME": name,
+        "COMMAND_ID": "Fixture.sheet.window",
+        "ACTIVATION_MODE": "act_always",
+        "ACTIONUI_WINDOW": {"JSON_NAME": "Sheet"},
     }]
+    pipes = {
+        # A word is replaced only when it is a whole piece, as in the engine: one inside a
+        # piece stays text, and so does a word the engine does not know.
+        "Fixture.LongText": ["__ACTIONUI_VIEW_160_VALUE__", "\n== x ==\n[", "__OBJ_NAME__",
+                             "__ACTIONUI_VIEW_130_VALUE__", "]__NOT_A_WORD__ [__OBJ_NAME__]."],
+        "Fixture.ignoresinput": ["__ACTIONUI_VIEW_160_VALUE__"],
+    }
     for cid in command_ids:
         commands.append({
             "NAME": name,
@@ -485,12 +516,15 @@ def make_applet(root: Path, *, name: str = "Fixture", broken_manifest: bool = Fa
             "EXECUTION_MODE": "exe_script_file",
             "ACTIVATION_MODE": "act_always",
         })
+        if cid in pipes:
+            commands[-1]["STANDARD_INPUT_PIPE"] = pipes[cid]
     manifest = "{ this is not json" if broken_manifest else json.dumps(
         {"COMMAND_LIST": commands, "VERSION": 2}, indent=2)
     _write(res / "Command.json", manifest)
 
     _write(res / "Base.lproj" / "Main.json", json.dumps(_MAIN_JSON, indent=2))
     _write(res / "Base.lproj" / "Sheet.json", json.dumps(_SHEET_JSON, indent=2))
+    _write(res / "Base.lproj" / "Loaded.json", json.dumps(_LOADED_JSON, indent=2))
     # No .lproj at all: the engine resolves JSON_NAME through pathForResource,
     # which finds this, so the harness has to as well.
     _write(res / "RootLevel.json", json.dumps(_ROOT_JSON, indent=2))
@@ -823,6 +857,70 @@ section "a circular chain is a named failure, not a hung run"
 omc_run Fixture.loop
 omc_drain_chain 5 2>/dev/null
 check "drain refused" "1" "$?"
+
+omctest_end
+'''
+
+TEST_FILES["52-long-text.test.sh"] = r'''
+#!/bin/sh
+# STANDARD_INPUT_PIPE and VALUES_NOT_EXPORTED (API 10).
+. "${OMCTEST_LIB:?}"
+given="${TMPDIR}longtext.txt"
+names() { /usr/bin/tr '\n' ' ' < "${TMPDIR}longtext.env"; }
+
+section "a handler gets the standard input its command declares"
+check "api is at least 10" "yes" \
+    "$([ "${OMCTEST_API_VERSION:-0}" -ge 10 ] && echo yes || echo no)"
+omc_object "$OMCTEST_WORK/name.txt"
+omc_control 130 "%s \\n"
+omc_control 160 "first 'line'
+
+"
+omc_run Fixture.LongText
+check_status "the status is the handler's" 5
+printf "first 'line'\n\n\n== x ==\n[name.txt%%s \\\\n]__NOT_A_WORD__ [__OBJ_NAME__]." > "$OMCTEST_WORK/expected.txt"
+check "the pieces in order, each byte of them" "same" \
+    "$(/usr/bin/cmp "$OMCTEST_WORK/expected.txt" "$given" && echo same)"
+/bin/rm -f "$given"
+omc_run fixture.longtext
+check_exists "also when the id is asked for in another case" "$given"
+omc_run Fixture.ignoresinput
+check_status "a handler may leave its input unread" 0
+
+section "a value in VALUES_NOT_EXPORTED is not in the environment"
+omc_control 161 "in two windows"
+omc_control 162 "in a loaded document"
+omc_table_cell 160 1 "cell"
+omc_run Fixture.LongText
+# 161 is in a window that does not list it, and the harness does not know the window.
+check "only the value another window has as well" "OMC_ACTIONUI_VIEW_161_VALUE " "$(names)"
+OMC_ACTIONUI_VIEW_162_VALUE="exported by the test itself"; export OMC_ACTIONUI_VIEW_162_VALUE
+omc_run Fixture.LongText
+check "nor one the test file exported" "OMC_ACTIONUI_VIEW_161_VALUE " "$(names)"
+
+section "a text above the system's limit"
+long_text="$(/usr/bin/awk 'BEGIN { for (i = 0; i < 30000; i++) printf "%05d The quick brown fox jumps over the dog.\n", i }')"
+check "it is longer than arguments and environment may be" "yes" \
+    "$([ "${#long_text}" -gt 1300000 ] && echo yes || echo no)"
+omc_control 160 "$long_text"
+omc_control 130 ""
+omc_object ""
+omc_run Fixture.LongText
+check_status "the handler started" 5
+check "and got all of it" "$(printf '%s\n== x ==\n[]__NOT_A_WORD__ [__OBJ_NAME__].' "$long_text" | /usr/bin/cksum)" \
+    "$(/usr/bin/cksum < "$given")"
+omc_run Fixture.ignoresinput
+check_status "one that leaves it unread ends as it would" 0
+
+section "the values are reset like any other"
+omc_reset_controls
+check "no text is left" "" "${OMC_ACTIONUI_VIEW_160_VALUE-}"
+check "no cell is left" "" "${OMC_ACTIONUI_TABLE_160_COLUMN_1_VALUE-}"
+omc_control_defaults Main
+check "the declared text is back" "declared" "$OMC_ACTIONUI_VIEW_160_VALUE"
+check "and is not exported" "0" "$(env | /usr/bin/grep -c '^OMC_ACTIONUI_VIEW_160_VALUE=')"
+omc_control_defaults Sheet
+check "and gone with another window's defaults" "" "${OMC_ACTIONUI_VIEW_160_VALUE-}"
 
 omctest_end
 '''
@@ -1351,6 +1449,7 @@ EXPECTED_COUNTS = {
     "30-omcrun.test.sh": (16, 0),
     "40-alerts.test.sh": (16, 0),
     "50-chain.test.sh": (11, 0),
+    "52-long-text.test.sh": (16, 0),
     "55-defaults.test.sh": (25, 0),
     "60-window.test.sh": (62, 0),
     "70-tools.test.sh": (51, 0),

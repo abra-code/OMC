@@ -90,7 +90,12 @@
 # $XDG_DATA_HOME/<CFBundleName> on Linux, with XDG_DATA_HOME pointed into that
 # home). Not created, as the engine does not create it. A GUARANTEE a test file
 # may assert.
-OMCTEST_API_VERSION=9
+# 10 gives a handler the standard input its command declares (STANDARD_INPUT_PIPE), and
+# does not give it the values of views its window lists in VALUES_NOT_EXPORTED. Both are
+# for texts too long for the environment: without them a handler written for these keys
+# finds no text here, and one that still reads the variable passes here and gets nothing
+# from the engine.
+OMCTEST_API_VERSION=10
 export OMCTEST_API_VERSION
 
 # The tools this harness always replaces with recording stubs.
@@ -191,7 +196,35 @@ omctest_setvar() { # <name> <value>
             ;;
     esac
     eval "$1=\$2"
+    if omctest_value_is_not_exported "$1"; then
+        # Kept in the shell only, for the handler's standard input. A test may set a text
+        # above the system's limit this way: in the environment it would stop every tool
+        # the test file starts.
+        export -n "$1"
+        case " $OMCTEST_UNEXPORTED_NAMES " in
+            *" $1 "*) ;;
+            *) OMCTEST_UNEXPORTED_NAMES="$OMCTEST_UNEXPORTED_NAMES $1" ;;
+        esac
+        return 0
+    fi
     export "$1"
+}
+
+# Is this the value of a view that its window lists in VALUES_NOT_EXPORTED?
+# OMCTEST_NOT_EXPORTED_IDS holds the ids, with a space on both sides of each.
+OMCTEST_UNEXPORTED_NAMES=""
+omctest_value_is_not_exported() { # <variable-name>
+    [ -n "$OMCTEST_NOT_EXPORTED_IDS" ] || return 1
+    local view_id
+    case "$1" in
+        OMC_ACTIONUI_VIEW_*_VALUE) view_id="${1#OMC_ACTIONUI_VIEW_}" ;;
+        OMC_ACTIONUI_TABLE_*_COLUMN_*_VALUE) view_id="${1#OMC_ACTIONUI_TABLE_}" ;;
+        *) return 1 ;;
+    esac
+    case "$OMCTEST_NOT_EXPORTED_IDS" in
+        *" ${view_id%%_*} "*) return 0 ;;
+    esac
+    return 1
 }
 
 # Unset every exported variable whose name matches an extended regex.
@@ -859,6 +892,25 @@ omctest_prepare_env() { # <app> <label>
     esac
     export OMC_APP_DATA_PATH
 
+    # What the command file says about standard input and values not exported.
+    OMCTEST_NOT_EXPORTED_IDS=""
+    local helper_python
+    local input_status=1
+    helper_python="$(omctest_helper_python)"
+    if [ -n "$helper_python" ]; then
+        "$helper_python" "$(omctest_helper_script omctest_command_input.py)" \
+            "$OMCTEST_APP" "$OMCTEST_UI/command_input"
+        input_status=$?
+    fi
+    if [ "$input_status" -ne 0 ]; then
+        printf 'omctest: the command file of %s could not be read - handlers get no standard input\n' \
+            "$OMCTEST_APP" >&2
+    fi
+    if [ -s "$OMCTEST_UI/command_input/not_exported" ]; then
+        OMCTEST_NOT_EXPORTED_IDS=" $(/usr/bin/tr '\n' ' ' < "$OMCTEST_UI/command_input/not_exported")"
+    fi
+    export OMCTEST_NOT_EXPORTED_IDS
+
     # Pre-created so the count helpers report 0 rather than empty on a clean run.
     : > "$OMCTEST_UI/journal.tsv"
     : > "$OMCTEST_UI/alerts.log"
@@ -1492,6 +1544,12 @@ omc_clear_event() {
 
 omc_reset_controls() {
     omctest_unset_matching 'OMC_ACTIONUI_(VIEW|TABLE)_[A-Za-z0-9_]*'
+    # The values kept out of the environment, which the line above cannot see.
+    local name
+    for name in $OMCTEST_UNEXPORTED_NAMES; do
+        unset "$name"
+    done
+    OMCTEST_UNEXPORTED_NAMES=""
 }
 
 # Put every control back to the value its ActionUI document DECLARES, which is
@@ -1564,6 +1622,15 @@ omc_control_defaults() { # <actionui-document-name>
             return 1
         }
     fi
+    # The assignments export every value; set again, one of a view listed in
+    # VALUES_NOT_EXPORTED is not.
+    local view_id
+    for view_id in $OMCTEST_NOT_EXPORTED_IDS; do
+        local value
+        eval "value=\${OMC_ACTIONUI_VIEW_${view_id}_VALUE-}"
+        [ -n "$value" ] || continue
+        omctest_setvar "OMC_ACTIONUI_VIEW_${view_id}_VALUE" "$value"
+    done
     export OMCTEST_DEFAULTS_APPLIED
     return 0
 }
@@ -1818,20 +1885,60 @@ omctest_interpreter_for() { # <script-path>
 # status.
 omctest_dispatch() { # <command-id> <interpreter> <script> <status-file>
     printf -- '-- %s --\n' "$1"
-    # stdin from /dev/null: the engine's omc_popen gives a script-file handler no
-    # meaningful stdin, and without this a handler that reads stdin inherits the
-    # runner's terminal and hangs the whole suite with no diagnostic and no
-    # timeout.
+    local pipe_file="$(omctest_pipe_file "$1")"
+    if [ -n "$pipe_file" ]; then
+        # The pipeline's status is the handler's. A handler may exit without reading.
+        omctest_write_input "$pipe_file" 2>/dev/null | omctest_exec_handler "$2" "$3"
+        printf '%s\n' "$?" > "$4"
+        return
+    fi
+    # stdin from /dev/null: a command without STANDARD_INPUT_PIPE has no meaningful
+    # stdin, and without this a handler that reads stdin inherits the runner's
+    # terminal and hangs the whole suite with no diagnostic and no timeout.
+    omctest_exec_handler "$2" "$3" </dev/null
+    printf '%s\n' "$?" > "$4"
+}
+
+# The pieces of the command's standard input (omctest_command_input.py), or nothing when
+# it declares none. The id is matched without case, as the script is.
+omctest_pipe_file() { # <command-id>
+    [ -d "$OMCTEST_UI/command_input/pipes" ] || return 0
+    local wanted="$(printf '%s' "$1" | LC_ALL=C /usr/bin/tr 'A-Z' 'a-z')"
+    local candidate="$OMCTEST_UI/command_input/pipes/$wanted"
+    if [ -f "$candidate" ]; then
+        printf '%s' "$candidate"
+    fi
+}
+
+# Values are written by the shell's own printf, never by a tool: as a tool's argument a
+# long text would meet the limit this input exists to avoid.
+omctest_write_input() { # <pipe-file>
+    local kind source value
+    while IFS="$omctest_index_tab" read -r kind source; do
+        case "$kind" in
+            value)
+                eval "value=\${$source-}"
+                printf '%s' "$value"
+                ;;
+            text) /bin/cat "$source" ;;
+        esac
+    done < "$1"
+}
+
+omctest_exec_handler() { # <interpreter> <script>, standard input given by the caller
     ( cd "$OMCTEST_WORK" 2>/dev/null || exit 127
       # The non-embedded PATH prepend is a .py-only thing in the engine, and it
       # lives here so it applies to one dispatch and never leaks.
       # Keyed on the interpreter omctest_interpreter_for chose, as the engine
       # keys it on its kScriptExtPy match, so "X.PY" gets it too.
-      if [ "$OMCTEST_PYTHON_EMBEDDED" != "1" ] && [ "$2" = "$OMCTEST_PYTHON" ]; then
+      if [ "$OMCTEST_PYTHON_EMBEDDED" != "1" ] && [ "$1" = "$OMCTEST_PYTHON" ]; then
           PATH="$OMCTEST_PYTHON_BIN:$PATH"; export PATH
       fi
-      "$2" "$3" </dev/null )
-    printf '%s\n' "$?" > "$4"
+      # Also when a test file exported the variable itself instead of using omc_control.
+      for view_id in $OMCTEST_NOT_EXPORTED_IDS; do
+          export -n "OMC_ACTIONUI_VIEW_${view_id}_VALUE"
+      done
+      "$1" "$2" )
 }
 
 omc_run() { # <command-id>
